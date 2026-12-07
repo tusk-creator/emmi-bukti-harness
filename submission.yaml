@@ -1,0 +1,11 @@
+name: emmi-bukti-harness
+model_api: google-cloud/gemini-4-neon
+install: >-
+  uv venv --python 3.12 /opt/harness/venv
+  && uv pip install --python /opt/harness/venv/bin/python -r {src}/requirements.txt
+serve: /opt/harness/venv/bin/python {src}/serve.py
+env:
+  LOG_LEVEL: "info"
+  HARNESS_BUDGET_SEC: "1500"
+  WRAP_UP_SEC: "240"
+  MAX_TURNS: "40"

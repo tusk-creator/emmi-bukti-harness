@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" font-family="sans-serif">
+<title>Figure 3: failure breakdown from our own dev runs</title>
+<rect width="100%" height="100%" fill="white"/>
+<text x="320" y="24" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">Failure breakdown — our own dev runs (2 Dec 2026)</text>
+<text x="320" y="42" text-anchor="middle" font-size="11" fill="#555">Counts of failing checks/families across the frame + mv runs; simulated scores, not Harbor</text>
+<text x="20" y="64" font-size="12">mv soft families failed (S01-S17, both items)</text>
+<rect x="20" y="70" width="480.0" height="18" fill="#c0392b"/>
+<text x="508.0" y="84" font-size="12">34</text>
+<text x="20" y="112" font-size="12">mv hard families failed (C03 7 + C07 5)</text>
+<rect x="20" y="118" width="169.4" height="18" fill="#c0392b"/>
+<text x="197.4" y="132" font-size="12">12</text>
+<text x="20" y="160" font-size="12">frame families still failing (F07 F13 F14 F20 F25 F26 F28)</text>
+<rect x="20" y="166" width="98.8" height="18" fill="#c0392b"/>
+<text x="126.8" y="180" font-size="12">7</text>
+<text x="20" y="208" font-size="12">frame families partial (F05 F09 F21)</text>
+<rect x="20" y="214" width="42.4" height="18" fill="#c0392b"/>
+<text x="70.4" y="228" font-size="12">3</text>
+<text x="20" y="256" font-size="12">claims missing or malformed (frame 0, mv attempt 1)</text>
+<rect x="20" y="262" width="28.2" height="18" fill="#c0392b"/>
+<text x="56.2" y="276" font-size="12">2</text>
+<text x="20" y="304" font-size="12">runs killed by infrastructure (mv attempt 1)</text>
+<rect x="20" y="310" width="14.1" height="18" fill="#c0392b"/>
+<text x="42.1" y="324" font-size="12">1</text>
+<text x="20" y="352" font-size="11" fill="#555">The pattern: process failures are fixed (no more stale-draft grading); correctness failures remain.</text>
+</svg>

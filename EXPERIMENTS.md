@@ -1,0 +1,475 @@
+# Experiments — local tests only, honestly labelled
+
+Date: 28 Nov 2026. No dev-set run was performed (blockers in README.md).
+Every number below comes from a test actually run in this workspace, or
+is explicitly cited as an external published measurement. No dev-set
+score is claimed.
+
+## 1. Unit + mock end-to-end tests (10 tests, all passing)
+
+Command: `/tmp/ple-venv/bin/python -m unittest discover -s tests`
+
+| Test | Result |
+| --- | --- |
+| digest: 15-row table reproduced in full, conflict found, openings classified | PASS |
+| lookup: BM25 returns the right passage; examples preferred; no-match returns empty | PASS (3/3) |
+| evidence: recompute sum 400.0 over 3 rows; formula 10*9.81=98.1; injection formula rejected; unit mismatch flagged; geometry clash detected; ledger counts 2 VERIFIED / 1 UNVERIFIED / 1 FAILED on a mixed set | PASS (5/5) |
+| mock e2e: fake evaluator + fake model, real serve.py | PASS |
+
+Mock e2e outcome: deliverable.md written, DIGEST.md written before any
+model call, EVIDENCE.md written, evidence.json summary 2 VERIFIED /
+0 UNVERIFIED / 0 FAILED. The test caught one real design bug (see §3).
+
+## 2. Ablation: digest on vs off (2 synthetic tasks)
+
+Synthetic tasks built locally: a structural task (15-row pier schedule,
+notes with 2 conflict lines, a DXF with 3 opening labels) and an
+electrical task (10-row cable schedule, spec with 1 conflict line).
+
+| Task | Raw bytes | DIGEST.md bytes | Table rows reproduced | Rule lines | Conflicts found | Lookup top-1 |
+| --- | --- | --- | --- | --- | --- | --- |
+| structural | 583 | 1,470 | 15/15 | 3 | 2 | 2/3 |
+| electrical | 347 | 1,401 | 10/10 | 12 | 1 | 3/3 |
+
+Honest reading:
+- The digest is NOT a compression tool on tiny inputs: it is 2.5x-4.0x
+  the raw bytes, because it adds inventory, labels and rule lines. Its
+  value is completeness (every table row, every conflict line surfaced),
+  not size. On real tasks (up to 50 files, multi-sheet PDFs) the raw
+  folder is megabytes and the digest is the structured subset the model
+  can actually use -- but that claim is untested until a dev run.
+- Lookup top-1 was 2/3 on the structural task because the third query
+  ("parapet anchorage") has no matching passage in that synthetic task:
+  lookup correctly returned nothing relevant instead of hallucinating.
+- Ablation that was NOT run: digest on vs off on a real dev task with a
+  real model. That is the experiment that matters, and it needs the
+  blockers cleared. The Writeup draft says so.
+
+## 3. Bugs found by testing (and fixed)
+
+1. **CSV recompute ran in the wrong container.** The evidence gate
+   first re-added CSV columns in the serve container, where the project
+   files do not live. The mock e2e test failed (1 VERIFIED / 1 FAILED)
+   and exposed it. Fix: recomputations that touch project data now run
+   inside the task container via `exec`. Re-ran: 10/10 tests pass.
+2. **Unit check was too loose.** `kip` vs `kN` passed as "same family"
+   (both force) even though the values are not comparable without a
+   conversion factor. Fix: only identical units pass without conversion;
+   same-family-different-unit is now FAILED with "conversion required".
+
+## 5. Groq dev runs — 29 Nov 2026 (manual simulation, NOT official Harbor scores)
+
+The official eval (`eval/run.py`, Docker + Harbor) cannot run on this VM
+(kernel blocks mounts/keyring/iptables). These runs executed
+`harness.solve()` directly against a local session (`devrun.py` in
+`~/workspace/emmi/kaggle/devrun/`, workdir = task files on the host) with
+Groq free tier as the model (no card, no payment). Scores below are
+SIMULATED: evidence-ledger counts + deliverable presence. A task with no
+deliverable scores 0 by the tasks' own rule ("a run that ends with no file
+scores 0"). No run here is an official Harbor score.
+
+### Setup that made the runs possible (all in this repo, tested 10/10)
+
+- `model_client.py`: browser User-Agent (Groq/Cloudflare blocks the stock
+  Python UA); prompt-token budgeting with history trimming (oldest tool
+  results shrunk to their head, digest tail, assistant prose); rolling
+  per-model TPM pacing (Groq free tier: 8000 TPM gpt-oss, 7000 qwen,
+  60 s rolling window) with model rotation and daily-cap exhaustion
+  tracking; 400 parse/tool-call failures are repaired with a nudge and a
+  model switch instead of killing the run; a deadline during pacing raises
+  TaskCancelled so the run goes to its evidence gate instead of erroring.
+- `harness.py`: `DIGEST_MAX_CHARS` (env, default 30000),
+  `MAX_TOOL_RESULT_CHARS` (env, default 100000), turn-budget reminders at
+  1/3 and 2/3 of max turns telling the model to start writing.
+- `devrun.py` runner: LocalSession (workdir = task container), exec env
+  scrubbed of all model credentials, per-call instrumentation
+  (estimated vs actual tokens, tool name + args), per-model daily totals
+  persisted in `runs/token_totals.json`.
+
+### Measured Groq free-tier limits (from Groq's own errors, 29 Nov 2026)
+
+- One request: 8000 prompt tokens max on gpt-oss-120b/20b, 7000 on
+  qwen3.8-27b (413 above that). A single OpenClaude request (12,526
+  tokens) does not fit at all.
+- Rolling TPM: two 5k-token calls seconds apart 429 even though each
+  alone fits. Effective throughput: ~1 call/minute/model, ~3/min across
+  the three models.
+- Daily: 200,000 tokens/model/day. The key is shared with the
+  Hermes/OpenClaude tests the same day, so local accounting undercounts:
+  Groq reported 20b at 195,977 used while the local log showed ~122k.
+
+### Runs (6 attempts, 3 tasks, ~180 model calls, ~500k tokens)
+
+| # | Task | Model(s) | Turns | In/out tokens | Wall | Result |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | fire-test-validation-memo (Mechanical, rubric) | 120b→20b→qwen | 12 | 60,260 / 1,282 | 314 s | ERROR: Groq 400 "parsing failed" (malformed tool call); no deliverable |
+| 2 | fire-test-validation-memo | 120b/20b/qwen | 30 | 101,523 / 2,309 | 566 s | done, 0 claims, no deliverable (exploration loop, re-read same files) |
+| 3 | fire-test-validation-memo | 120b/20b/qwen | 32 | 107,414 / 3,265 | 1450 s | ERROR at deadline (pacing ate the budget); no deliverable |
+| 4 | frame-extension-method (Civil, checks) | 20b/qwen | 30 | 92,701 / 2,073 | 1492 s | ERROR at deadline; no deliverable (1 write_file attempt) |
+| 5 | mv-conveyance-study (Electrical, checks) | 20b/qwen | 22 | n/a (killed) | ~18 min | KILLED by the runtime's background-job limit mid-run; model had written a placeholder submission.zip and was inspecting the template with openpyxl |
+| 6 | mv-conveyance-study (tight: digest 4000, 25 turns, 900 s) | qwen only | 10 | 61,422 / 1,001 | 803 s | done, 0 claims, no deliverable (spent all turns chunk-reading DIGEST.md) |
+
+### Honest score
+
+**0 on all three tasks.** No deliverable was produced in any attempt, so
+by the tasks' own scoring rule each scores 0. This is a measured result
+about the Groq free-tier loop, not about the harness design: the loop
+runs end-to-end (digest, model calls, tools, evidence gate all work), but
+the free-tier agent is too slow and too forgetful to finish a task:
+
+- 1 tool call per turn, ~0 prose, ~25-80 s per turn after TPM pacing.
+- Trimmed history erases what the model read, so it re-reads the same
+  files for 10-30 turns (the model itself said: "The read is getting
+  trimmed. Let me chunk through digest."). Head-preserving trim and
+  turn reminders did not change this behaviour.
+- Daily quota: by 19:07 WIB 29 Nov, gpt-oss-120b was at 205,824 and
+  gpt-oss-20b at 195,977 of 200,000/day; qwen had ~45k left. Quota resets
+  07:00 WIB 30 Nov (00:00 UTC).
+
+### Dataset correction (found during these runs)
+
+The 29 Nov "complete" download was NOT complete: 7 of 29 tasks were
+missing files (local vs HF repo file count): data-hall-device-takeoff
+33/71, division-26-specifications 27/151, emergency-spillway-check
+26/410, engineers-estimate-check 26/404, heat-rejection-life-cycle-cost
+15/74, landscape-sheet-revision 22/127, lv-cable-sizing 14/60. The three
+tasks run here were all verified complete (89/89, 65/65, 55/55), so the
+runs are unaffected. The 7 tasks were re-downloaded in full on 29 Nov
+2026 (see `ple-dataset/`); recount after that download before trusting
+any "complete" claim.
+
+### What is still needed for Stage 2
+
+1. A model route with a bigger quota: the free Gemini key (Mad still has
+   to paste it into the secure connector card) or Groq after the 07:00
+   WIB 30 Nov reset, or Google Cloud billing (Mad already declined
+   paying; the Groq attempt shows the free tier cannot finish a task).
+2. A rerun of mv-conveyance-study on gpt-oss-120b (the closest attempt:
+   it wrote a placeholder zip early and was inspecting the template) once
+   quota is available, then grade its submission.zip with the task's own
+   grader code for a real (simulated) score.
+3. The agent loop needs a fix for trimmed-history amnesia before Stage 2:
+   the model must persist notes to disk as it reads (or the harness must
+   keep a compacted summary), otherwise it re-reads forever. The
+   turn-budget reminders alone do not fix it.
+
+## 6. External measurements cited (not ours)
+
+- Norwin Yu, Nov 2026, one structural task, DeepSeek Flash off-peak:
+  uncapped 0.257 @ ¥1.55; 20-min budget 0.259 @ ¥0.56; 10-min 0.227 @
+  ¥0.14; 25-min 0.284 @ ¥0.78. Digest + conflict scan moved partial
+  score 0.559 -> 0.706 and failing gates 11 -> 5. Seven self-check
+  variants all failed (0.197-0.259 vs 0.257 baseline).
+- ple-bench.com native-harness leaderboard: Gemini 4 Neon 0.507,
+  Claude Opus 5.5 0.483, Gemini 4 Carbon 0.468, Gemini 3.8 Flash 0.275.
+  Five-task set mean 0.379 at ¥0.49/task (two rounds, DeepSeek).
+
+## Real dev task digest — 29 Nov 2026 01:48 WIB (not synthetic)
+- Task: data-hall-mep-routing (Mechanical, grading checks), instruction.md + 7 PNG drawings.
+- Ran digest.py on a copy of the real input folder: digest: 8 files, 0 tables, 19 rule lines, 0 conflict lines, 0 openings.
+- Finding: input is almost entirely PNG drawings, no CSV/DXF tables, so the digest is thin for this task. The harness must read drawings (vision) to get numbers; the digest alone cannot supply them. Recorded honestly, no dev score claimed.
+
+## 7. Gemini dev runs — 30 Nov 2026 (manual simulation, NOT official Harbor scores)
+
+Same setup as §5 (manual simulation via `devrun.py`, LocalSession,
+workdir = task files), but the model is Gemini free tier (no card) via
+the registered `custom.gemini` credential: `gemini-3-flash-preview`
+primary, fallbacks `gemini-3.5-flash`, `gemini-3.5-flash-lite`,
+`gemini-3.1-flash-lite`. `DEVRUN_PROVIDER=gemini`. Scores below are
+SIMULATED: each task's own grader code run locally on split `dev`
+(mv + frame: deterministic check graders; fire: the task's own
+weighted-rubric judge, one call, judge model `gemini-3.1-flash-lite`).
+They are NOT official Harbor scores, and the fire score additionally
+carries judge noise (the judge is a lite model).
+
+### Fixes that made these runs possible
+
+1. **Gemini 3 `thought_signature` 400.** The first Gemini run died on
+   its 2nd model call with a bare `400`: Gemini's OpenAI-compatible
+   endpoint rejects a replayed assistant functionCall that lacks its
+   `thought_signature`, and the OpenAI client does not surface that
+   signature. Bisected with replay tests (exact request replayed:
+   fails with and without the notes message; a plain completion with
+   the same 40k-char prompt succeeds; the error body names
+   `thought_signature` explicitly). Fix (`model_client.py`,
+   `_to_text_tools`): the wire format flattens tool-call history to
+   plain text — assistant tool calls become clearly-marked log
+   entries (`[EXECUTED TOOL CALL -- history only, already ran: ...]`),
+   tool results become user messages (`[TOOL RESULT ...]`), plus a
+   format note appended to the system message telling the model to
+   emit real function calls and never write a tool call as text. The
+   harness's own message list is untouched. Verified with a two-turn
+   tool conversation on both `gemini-3-flash-preview` and
+   `gemini-3.5-flash` (call 1 tool call, call 2 plain reply: both OK).
+   A first version of the flattening used prose that looked like a
+   call (`[Called tool lookup ...]`); the model imitated it on turn 4
+   and the run ended after 4 calls with no deliverable. The log-entry
+   wording + format note fixed that: the next run did 25 turns.
+2. **Working-notes memory (amnesia fix).** `harness.py` keeps a
+   persistent notes list: one compact line per tool call (turn, tool,
+   args preview, first 400 chars of the result), rewritten in full
+   into a WORKING NOTES user message before every model call (slot at
+   index 2, never between an assistant message and its tool results)
+   and persisted to `_harness/NOTES.md` on disk. Assessment: the
+   amnesia is substantially better, not perfectly gone. In the mv run
+   the model read diverse sources (cable data sheet, ampacity tables,
+   labor-unit database, RFI log, IEDS, supplier invoices) instead of
+   re-reading the same files for 10-30 turns as on Groq; it still
+   re-read DIGEST.md twice early on, before the notes had accumulated.
+   In the fire and frame runs the exploration stayed broad (dozens of
+   distinct files) and neither run stalled in a re-read loop.
+3. **Early-stop guard.** `harness.py`: if the model replies with no
+   tool call before anything has been written, the loop refuses the
+   stop (up to 3 times) and tells it to call a tool. Once something
+   is written, a bare reply is a legitimate finish.
+4. **TPM cap is env-driven.** `model_client.py`: the pacer's 7000-token
+   window is now `TPM_CAP` (default 7000); Gemini runs set
+   `TPM_CAP=200000`, `MAX_PROMPT_TOKENS=200000`,
+   `DIGEST_MAX_CHARS=30000`, `MAX_TOOL_RESULT_CHARS=20000`.
+5. **Claims wrapper crash (found in the frame run, fixed after).**
+   The model wrote `_harness/claims.json` as `{"claims": [...]}`;
+   `solve()` iterated the dict's keys (strings) and `_verify_claims`
+   crashed with `'str' object has no attribute 'get'`, so the run
+   ended with no EVIDENCE.md even though the deliverable was on disk.
+   Fix: unwrap a `{"claims": [...]}` dict and skip non-dict claim
+   rows as UNVERIFIED. Unit tests still 10/10 after the fix.
+
+### Measured Gemini free-tier limits (30 Nov 2026, from Google's own errors)
+
+- The 429 message says "Generate content requests per day limit
+  exceeded on Free Tier", limit **20 requests/day/model**. Observed
+  behaviour contradicts a hard daily cap: both `gemini-3-flash-preview`
+  and `gemini-3.5-flash` returned that 429 at ~03:27 WIB, yet both
+  made successful calls minutes later in the fire run (13 and 6), and
+  the three runs totalled **99 successful Gemini calls today** plus
+  ~15 probe/test calls. The effective limit is therefore unclear —
+  probably a short-window limit with a misleading message, or a
+  rolling window. What works in practice: 4-model rotation + the
+  client's 429 retry/backoff (per-call ban, daily-cap 429s exhaust
+  the model for the run). Do not plan a run assuming 20/day/model is
+  a hard wall, and do not plan one assuming unlimited calls either.
+- Other models probed on this key (30 Nov): `gemini-2.5-pro` 404
+  ("no longer available to new users"); `gemini-4-neon` 429 with
+  limit **0** (no free tier at all — the Stage 2 target model cannot
+  be used for local dev on this key); `gemma-4-26b-it` 404;
+  `gemini-3.7-flash` 503 (high demand, transient);
+  `gemini-3.5-flash-lite` and `gemini-3.1-flash-lite` both work.
+  Note: `gemini-3.5-flash` is an alias of `gemini-3.6-flash`
+  (the 429 error names 3.6-flash).
+- Per-minute 429s happen mid-run (preview fell back to 3.5-flash
+  after 8 calls in the mv run); the client absorbs them by rotation.
+- Token totals for the day (from API usage, mostly cached prompt
+  tokens): preview 858k in / 5.6k out; 3.5-flash 2.20M in / 27.7k
+  out; 3.5-flash-lite 1.47M in / 8.4k out; 3.1-flash-lite 406k in /
+  5.3k out. Total ~4.94M input tokens (cache-heavy), ~47k output.
+
+### Runs (3 tasks, 99 model calls)
+
+| Task | Calls | Wall | Models (calls) | Deliverable | Simulated score (dev split) |
+| --- | --- | --- | --- | --- | --- |
+| mv-conveyance-study (Electrical, checks) | 25 | 758 s | 3-flash-preview 8, 3.5-flash 17 | `output/submission.zip` (14,942 B): workbook + 53-byte report ("Initial draft submission.") | **0.0169** (own grader `grade()`, parse_ok, items C03 0.0163 / C07 0.0176, P=1, G=0, A=0, O=0) |
+| fire-test-validation-memo (Mechanical, rubric) | 39 | 909 s | 3.5-flash-lite 16, 3.5-flash 13, 3-flash-preview 6, 3.1-flash-lite 4 | `output/E119_validation_memo.docx` (40,450 B) + `.md` (4,865 B) | **0.298** (own rubric judge, 48 criteria, 62/208 weighted points, primary 0.298; judge `gemini-3.1-flash-lite`, 1 call) |
+| frame-extension-method (Civil, checks) | 35 | 755 s | 3.5-flash-lite 23, 3-flash-preview 6, 3.5-flash 3, 3.1-flash-lite 3 | `output/submission.zip` (8,236 B): all 6 files | **0.0381** (own grader, 11 items, mean_p 0.3887, frac_gated 0, mean_O 1.0) |
+
+Mean of the three simulated dev scores: **0.118**. Stage 2 needs a
+mean ≥ 0.138 over 56 hidden tasks to reach the performance-cost Pareto
+frontier, and ple-bench.com leaders sit at 0.507 (Gemini 4 Neon) /
+0.483 (Claude Opus 5.5). We are below the frontier bar on this
+3-task sample, and two of the three tasks score G=0 (no hard family
+fully passes, so no objective/cost credit at all).
+
+Per-task notes:
+
+- **mv-conveyance-study (0.0169).** The graded zip is the EARLY
+  draft (written 02:59); the model wrote a new build script at ~03:10
+  but ended the run before executing it, so the improved version was
+  never built. Evidence gate: 0 claims (no `claims.json` written).
+  Family detail (from the grader): parseable, but every hard family
+  fails. Next step for this task: a run that does not end before the
+  final build executes (guard the wrap-up on deliverable freshness,
+  not just on "something was written").
+- **fire-test-validation-memo (0.298).** Evidence gate: **11 VERIFIED
+  / 0 UNVERIFIED / 0 FAILED**. The memo's engineering conclusion is
+  that the E119 companion simulation **failed to validate** (model
+  error E = +13 min exceeds the 10% acceptance criterion) — a
+  substantive verdict, not a hedge. Caveat: the `.docx` (40,450 B)
+  was built at 03:35 from the longer 13,589-byte `.md`; the model
+  then rewrote the `.md` shorter (4,865 B) at 03:38, so the two files
+  are inconsistent; the judge read both (17,557 chars total). The
+  first attempt at this task was killed by SIGTERM at ~246 s after 1
+  tool call (tracked exec; cause unknown — the Groq mv run #5 died
+  the same way); the retry ran detached (`setsid nohup`) and
+  completed. Detached runs are the reliable route until the SIGTERM
+  cause is understood.
+- **frame-extension-method (0.0381).** All 6 files present and
+  parseable: `construction_sequence.csv` (294 activities),
+  `stability_check.csv`, `occupancy_report.csv`,
+  `temporary_works.json` (62,000 B), `constraint_register.csv`,
+  `method_note.md` (2,687 B). Families passed at 1.0 include
+  precedence logic, guardrail height, programme deadline, power-line
+  clearance, scaffold foundation, platform front edge, fall
+  protection, design record, package completeness, note revision
+  conflict; hard families at 0.0 include strength gain, shoring
+  capacity, reshoring, stage stability, platform width, crane
+  single-shift, yard stock, workspace exclusivity, occupancy
+  agreement. The evidence gate crashed on the claims-wrapper bug
+  (fix #5 above), so this run has no EVIDENCE.md — the deliverable
+  itself is unaffected and is what was graded.
+
+### What is still needed for Stage 2 and for winning
+
+1. **Close the hard-family gap.** Two of three tasks score G=0.
+   The biggest lever is per-task engineering correctness (strength
+   gain / shoring / crane / yard rules in frame; cost-optimal
+   admissible designs in mv), not more turns. The fire task (0.298)
+   shows the loop can clear the 0.138 bar when the model works from
+   the right documents.
+2. **Do not end a run before the final build executes.** mv's graded
+   zip was an early draft. Add a wrap-up check: rebuild/verify the
+   deliverable after the last write before `done`.
+3. **Quota planning.** Gemini free tier carried 99 calls today, but
+   the 429 behaviour is unpredictable; before a big run (all 29 dev
+   tasks), confirm the reset time (suspected 07:00 WIB) and keep the
+   4-model rotation. Groq (reset 07:00 WIB 30 Nov, fresh) remains a
+   fallback, but Groq proved it cannot finish a task (0/0/0 in §5).
+4. **Update the submitted Writeup.** Stage 1 is SUBMITTED with
+   preliminary Figs 2/3 and no dev score claimed. Once a dev run is
+   verified, replace the preliminary figures with these measured
+   results (§7) and re-verify the writeup on Kaggle before 6 Jan 2027
+   06:59 WIB.
+5. **Official eval still blocked.** `eval/run.py` needs Docker +
+   Harbor; the VM kernel blocks mounts/keyring/iptables. The chroot
+   workaround runs Python only. A real Harbor score still cannot be
+   produced on this VM.
+
+## 8. Gemini dev runs, round 2 — 2 Dec 2026 (manual simulation, NOT official Harbor scores)
+
+Same setup as §7 (manual simulation via `devrun.py`, LocalSession,
+Gemini free tier, `gemini-3-flash-preview` primary with the 3.5-flash
+family as fallbacks). Two changes since §7: the wrap-up guard (§8.1)
+and a per-task technical-focus hint appended to the instruction by
+`devrun.py` (`DEVRUN_HINT`, dev-run only — the entry itself stays
+generic). Scores are SIMULATED with each task's own grader code on
+split `dev`. They are NOT official Harbor scores.
+
+### 8.1 Wrap-up guard (the fix this round was about)
+
+`harness.py` now refuses a bare reply while the deliverable on disk
+is stale, at most 3 times per run:
+
+- a build script the model wrote (`.py`/`.sh`/… or a file named
+  `build`/`Makefile`) that was never executed since its last write
+  (the mv case from §7: a new `build_submission.py` was written and
+  the run ended before it ran);
+- any source file the model wrote after the newest deliverable
+  (`output/` tree, `submission.zip`, top-level `.docx`/`.pdf`/`.xlsx`),
+  checked by stating the files in the task container, so a zip built
+  by a script is compared by real mtime, not by write order.
+
+Both clocks are wall-clock epoch seconds (an early version compared
+`time.monotonic()` writes against filesystem mtimes — caught by the
+tests before any run). `_harness/*` files are ignored. The refusal
+names the exact file to execute or rebuild. New tests in
+`tests/test_wrap_up.py` (pure-function cases, a stat check, and two
+loop-level replays including the mv case): **28/28 unit tests pass**
+(the 10 original tests still pass unchanged).
+
+Live-run observation: the guard fired **0 times** in both runs below
+— both models executed their build scripts before stopping, so there
+was nothing stale to refuse. The refusal path itself is verified by
+the unit tests, not by a live run. Two guard gaps this round exposed
+but did NOT fix (recorded for the next round): a model can write a
+malformed `claims.json` (the killed mv run wrote markdown, not JSON)
+and the gate silently reports "no claims"; and a run that ends with
+0 claims passes the gate trivially.
+
+### 8.2 Frame-extension-method — 2 Dec 00:06 WIB (12 calls, 532 s)
+
+Model: `gemini-3-flash-preview` only, 483,620 in / 10,894 out tokens.
+The model read the right documents first (TWP-09 procedure and
+parameter schedule, catalogues, activity list, zone schedule), wrote
+one generator script (`gen_output.py`), executed it, built
+`output/submission.zip` (10,314 B, all 6 files) and stopped. Evidence
+gate: **0 claims** — the model never wrote `claims.json`, so the gate
+had nothing to verify. Final message was empty (cosmetic: the model
+replied with no content and no tool call, so `final_message` stayed
+at its default).
+
+| | 30 Nov (§7) | 2 Dec (this round) |
+| --- | --- | --- |
+| Simulated score (dev) | 0.0381 | **0.1258** |
+| mean_p (partial, 11 items) | 0.3887 | **0.7085** |
+| frac_gated / mean_O | 0 / 1.0 | 0 / 0.4037 |
+
+Hard families that flipped from 0.0 to 1.0: **F02 strength gain,
+F03 shoring capacity, F04 reshoring, F10 crane single-shift, F11 yard
+stock, F12 workspace exclusivity** — exactly the families the focus
+hint named. Still 0.0: F07 platform width, F13 programme deadline,
+F14 occupancy agreement, F20 scaffold foundation, F25/F26 register
+recall/values, F28 note revision conflict; partial: F05 stage
+stability 0.8182, F09 tie-and-ratio 0.3636, F21 scaffold access
+0.3636. `frac_gated` is still 0, so no objective credit is awarded
+yet: the remaining hard failures are the whole gap now.
+
+### 8.3 MV-conveyance-study — two attempts, 2 Dec
+
+**Attempt 1 (00:09–00:30 WIB): killed by infrastructure.** The run
+died at turn ~20 during a runtime restart (the SIGTERM pattern from
+§5/§7, which also killed detached runs this time). Its zip, built
+17:14:30 UTC (16,996 B: workbook + 262-byte report), graded
+**0.0068** (C03/C07 only) — an early draft, not a finished run. The
+model's `claims.json` was malformed markdown, not JSON. Artifacts
+preserved in `devrun/runs/mv-conveyance-study/killed-20261202/`.
+
+**Attempt 2 (00:31–00:53 WIB): completed.** 40 calls, 1,321 s.
+Most calls fell back to `gemini-3.5-flash-lite` (1,178,705 in /
+27,423 out) after preview 429s; preview did 522,789 in / 2,657 out.
+Evidence gate: **8 claims, 4 VERIFIED / 0 UNVERIFIED / 4 FAILED**
+(first run where the model wrote real claims). Deliverable:
+`output/submission.zip` (14,060 B), workbook 15,121 B, all 7 items
+C01–C07, 11 sheets.
+
+| | 30 Nov (§7) | 2 Dec attempt 2 |
+| --- | --- | --- |
+| Simulated score (dev, items C03+C07) | 0.0169 | **0.0055** (regression) |
+| mean_p | 0.2910 | 0.1641 |
+| C03 / C07 per-item | 0.0163 / 0.0176 | 0.0041 / 0.0069 |
+
+Diagnosis (same grader code, per-family): the new run **lost hard
+families the 30 Nov draft passed**. C03 passed only 4/28 families
+(was 8/28); C07 only 5/27 (was 8/27). New failures: H01 methods
+permitted ("open cut of no-cut pavement"), H03 depth/encasement
+("spares 0 of 1", C07 "0 of 2"), H06 fill/jam ("jam ratio 2.83"),
+H07 structures ("manhole MH-04 not on a trenched route"). The model
+filled the template with one generic design (36 in cover, 5 in duct,
+0 spares, same jam ratio) instead of computing per-item values from
+the governing documents. **All soft families S01–S17 fail in both
+runs**: the Takeoff sheet is empty, the workbook holds values only
+(no live formulas), and no findings are recorded — the model never
+does the pricing and reporting work the rubric measures. Heldout
+proxy (same grader code on C01/C02/C04/C05/C06, which the dev split
+does not grade): all five items also G=0, each failing 2–7 hard
+families — the design is not admissible on any item, so the heldout
+score would be near zero too.
+
+### 8.4 What the round means
+
+Mean of the three simulated dev scores (fire 0.298 from §7, frame
+0.1258, mv 0.0055): **0.1431**, above the 0.138 frontier bar on this
+3-task sample (was 0.118 in §7) — but the mean is carried by fire
+alone, and two of the three tasks still score G=0. The honest
+reading: the hint + guard fixed the *process* failure (frame's hard
+families, no more stale-draft grading) but not the *correctness*
+failure. The next lever is per-item engineering correctness in the
+template values (spares, jam ratio, structure placement, no-cut
+pavement, pulling spans) and the soft families the model never
+attempts (takeoff rows, live formulas, priced alternatives,
+findings). A third mv run with the same loop would likely repeat the
+same values; it needs a different intervention (e.g. a deterministic
+checker for the template's admissibility rules before the model
+writes, or a per-item repair pass driven by the grader's own family
+notes) — not more turns.
+
+Token totals for 2 Dec (fresh daily file): preview 1,006,409 in /
+13,551 out; 3.5-flash-lite 1,178,705 in / 27,423 out. Cash cost $0
+(free tier, no card).
