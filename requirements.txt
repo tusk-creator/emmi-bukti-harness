@@ -1,2 +1,7 @@
-openai>=3.0,<4
-websockets>=15,<18
+# Pinned 7 Des 2026 (Fase 3 hardening, dari sample kit: pin versi supaya
+# build bisa diulang). Versi ini TERVERIFIKASI di devrun/venv (Python 3.12.3)
+# dan dipakai semua dev run Gemini/Groq ronde 1-2. Jangan longgarkan ke
+# rentang tanpa menguji ulang 28/28 unit test + satu dev run.
+openai==3.60.0
+websockets==17.4
+httpx2==2.16.2

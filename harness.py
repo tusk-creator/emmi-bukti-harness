@@ -65,7 +65,17 @@ HELPER_DIR = "_harness"
 BUILD_SCRIPT_SUFFIXES = (".py", ".sh", ".pl", ".rb", ".js", ".ts")
 BUILD_SCRIPT_NAMES = ("makefile", "build", "build.sh", "build.py")
 MAX_WRAP_UP_REFUSALS = 3
-# Working-notes memory (fix for trimmed-history amnesia, Nov 2026):
+# Rule packs (Fase 3, 7 Des 2026): per-task engineering rules distilled
+# from the task's own governing documents, one Markdown file per task in
+# rulepacks/. The official eval's task message carries NO task id, so a
+# pack is matched by TRIGGERS phrases in the instruction text (see
+# _load_rulepack). RULEPACKS=0 disables loading (used for PPC-lite
+# reference/invariant runs); default is on when a pack matches.
+RULEPACKS_DIR = "rulepacks"
+RULEPACKS_ENABLED = os.environ.get("RULEPACKS", "1") != "0"
+# 80%-budget wrap-up warning (hermes-opus pattern, Fase 3 PPC-lite
+# invariant candidate). Off by default; HARNESS_WRAP80=1 enables it.
+WRAP80_ENABLED = os.environ.get("HARNESS_WRAP80", "0") == "1"
 # after every tool call the harness appends one compact line to a
 # persistent NOTES message (and to _harness/NOTES.md on disk). The notes
 # survive context trimming because they are rewritten in full every turn
@@ -293,6 +303,28 @@ async def _execute_tool(session: Session, servers: dict, call: dict) -> str:
     return json.dumps({"error": f"unknown tool: {name}"})
 
 
+def _parse_claims_file(text: str) -> tuple[list, str | None]:
+    """Parse _harness/claims.json text. Returns (claims, error).
+
+    `error` is None on success. A malformed file returns ([], message)
+    instead of silently becoming "no claims" (gap fixed 7 Dec 2026: the
+    killed mv run wrote markdown, not JSON, and the gate reported
+    nothing). A valid empty list returns ([], None); the caller treats
+    "no claims at all" as a gate failure separately.
+    """
+    try:
+        claims = json.loads(text)
+    except json.JSONDecodeError as exc:
+        return [], f"claims.json is not valid JSON: {exc}"
+    # Models often wrap the list: {"claims": [...]}. Unwrap it instead
+    # of crashing the evidence gate (frame-extension run, Nov 2026).
+    if isinstance(claims, dict) and isinstance(claims.get("claims"), list):
+        claims = claims["claims"]
+    if not isinstance(claims, list):
+        return [], 'claims.json is not a JSON list (nor {"claims": [...]})'
+    return claims, None
+
+
 async def _verify_claims(session: Session, claims: list[dict]) -> EvidenceLedger:
     """Deterministic verification of the model's claims.
 
@@ -492,10 +524,50 @@ async def _repair_round(session: Session, client: ModelClient,
                              max_turns=8, notes=notes)
 
 
+def _load_rulepack(instruction: str,
+                   pack_dir: str | None = None) -> tuple[str | None, str | None]:
+    """Return (pack_name, pack_text) for the rule pack matching this task.
+
+    The official eval's task message carries no task id, so packs are
+    matched by TRIGGERS phrases in the instruction text: each pack file
+    starts with a `# TRIGGERS: phrase one | phrase two` line and the
+    first pack whose phrase (case-insensitive substring) appears in the
+    instruction wins. Returns (None, None) when nothing matches or
+    when RULEPACKS=0. Pure file read, no model cost.
+    """
+    if not RULEPACKS_ENABLED or not instruction:
+        return None, None
+    if pack_dir is None:
+        here = os.path.dirname(os.path.abspath(__file__))
+        pack_dir = os.path.join(here, RULEPACKS_DIR)
+    if not os.path.isdir(pack_dir):
+        return None, None
+    needle = instruction.lower()
+    for name in sorted(os.listdir(pack_dir)):
+        if not name.endswith(".md"):
+            continue
+        path = os.path.join(pack_dir, name)
+        try:
+            with open(path, encoding="utf-8") as fh:
+                text = fh.read()
+        except OSError:
+            continue
+        triggers = ""
+        for line in text.splitlines()[:5]:
+            if line.strip().lower().startswith("# triggers:"):
+                triggers = line.split(":", 1)[1]
+                break
+        phrases = [p.strip().lower() for p in triggers.split("|") if p.strip()]
+        if phrases and any(p in needle for p in phrases):
+            return name, text
+    return None, None
+
+
 async def _agent_loop(session: Session, client: ModelClient,
                       messages: list[dict], servers: dict, deadline: float,
                       max_turns: int = MAX_TURNS,
-                      notes: list | None = None) -> list[dict]:
+                      notes: list | None = None,
+                      wrap80: bool = False) -> list[dict]:
     if notes is None:
         notes = []
     notes_idx: int | None = None
@@ -508,6 +580,15 @@ async def _agent_loop(session: Session, client: ModelClient,
     writes: dict[str, float] = {}
     last_bash_time: float | None = None
     wrap_up_refusals = 0
+    # 80%-budget wrap-up warning (hermes-opus pattern): once, when 80%
+    # of the loop's time budget is used, tell the model to stop
+    # exploring and finalize the deliverable. Only in the main loop,
+    # never in repair rounds.
+    loop_started = time.monotonic()
+    wrap80_at: float | None = None
+    if wrap80 and deadline is not None:
+        wrap80_at = loop_started + 0.8 * max(0.0, deadline - loop_started)
+    wrap80_sent = False
     for turn in range(max_turns):
         if time.monotonic() > deadline or session.cancelled:
             break
@@ -549,6 +630,25 @@ async def _agent_loop(session: Session, client: ModelClient,
                         "scores more than nothing, and you can keep improving "
                         "it in the remaining turns. If you already started "
                         "it, keep improving it."
+                    ),
+                }
+            )
+        # 80%-budget wrap-up warning (hermes-opus pattern, invariant
+        # candidate): once, when 80% of the loop's time budget is used,
+        # stop exploring and finalize the deliverable.
+        if (wrap80_at is not None and not wrap80_sent
+                and time.monotonic() > wrap80_at):
+            wrap80_sent = True
+            messages.append(
+                {
+                    "role": "user",
+                    "content": (
+                        "You have used 80% of your time budget. Stop "
+                        "exploring and verifying now. Write or finalize "
+                        "the deliverable NOW with the best values you "
+                        "have, make sure every number in it has a claim "
+                        "row in _harness/claims.json, then finish. Do not "
+                        "start any new analysis."
                     ),
                 }
             )
@@ -719,13 +819,53 @@ async def solve(session: Session, client: ModelClient | None = None) -> str:
         },
     ]
 
+    # Rule pack (Fase 3): per-task engineering rules distilled from the
+    # task's own governing documents. Matched by triggers in the
+    # instruction (the eval protocol carries no task id). Every rule
+    # cites its source file -- verify each against that file before
+    # applying it; a rule pack never overrides the instruction.
+    pack_name, pack_text = _load_rulepack(session.instruction)
+    if pack_text:
+        await session.log(f"rule pack loaded: {pack_name}")
+        messages.append(
+            {
+                "role": "user",
+                "content": (
+                    "TASK-SPECIFIC ENGINEERING RULES (rule pack "
+                    f"{pack_name}). These are hard requirements distilled "
+                    "from the task's governing documents -- each rule "
+                    "cites its source file. Verify every rule against "
+                    "the cited source before applying it, and check your "
+                    "deliverable against this list before finishing. "
+                    "Never apply a rule that contradicts the task "
+                    "instruction.\n\n" + pack_text
+                ),
+            }
+        )
+
     # Phase 1+2 -- plan and build, stopping at the wrap-up point.
+    # Resume (Fase 3 hardening, 7 Des 2026): if a previous run left
+    # _harness/NOTES.md on disk (e.g. killed by SIGTERM mid-run, as mv
+    # attempt 1 was), seed the working notes from it so the new run
+    # continues from where the old one stopped instead of re-reading
+    # everything from scratch. The loop rewrites NOTES.md every turn,
+    # so seeded notes persist.
     notes: list = []
+    try:
+        prior = await session.read_text(f"{HELPER_DIR}/NOTES.md")
+        for line in prior.splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                notes.append(line)
+        if notes:
+            await session.log(f"resumed with {len(notes)} prior notes")
+    except Exception:  # noqa: BLE001
+        pass
     try:
         messages = await _agent_loop(
             session, client, messages, servers,
             deadline=min(deadline, wrap_up_at + WRAP_UP_SEC),
-            max_turns=MAX_TURNS, notes=notes,
+            max_turns=MAX_TURNS, notes=notes, wrap80=WRAP80_ENABLED,
         )
     except TaskCancelled:
         pass
@@ -733,23 +873,32 @@ async def solve(session: Session, client: ModelClient | None = None) -> str:
     # Phase 3 -- evidence gate (deterministic), with repair rounds.
     ledger = EvidenceLedger()
     for round_no in range(MAX_REPAIR_ROUNDS + 1):
+        claims_error: str | None = None
         try:
             claims_text = await session.read_text(f"{HELPER_DIR}/claims.json")
-            claims = json.loads(claims_text)
-            # Models often wrap the list: {"claims": [...]}. Unwrap it
-            # instead of crashing the evidence gate (frame-extension run,
-            # Nov 2026: the gate died on exactly this shape and the run
-            # ended with no EVIDENCE.md even though the deliverable was
-            # on disk).
-            if isinstance(claims, dict) and isinstance(
-                    claims.get("claims"), list):
-                claims = claims["claims"]
-            if not isinstance(claims, list):
-                claims = []
+            claims, claims_error = _parse_claims_file(claims_text)
         except Exception:  # noqa: BLE001
             claims = []
             await session.log("no _harness/claims.json found; all numbers UNVERIFIED")
         ledger = await _verify_claims(session, claims)
+        if claims_error:
+            # Gap 1 (fixed 7 Des 2026): a malformed claims.json used to
+            # silently become "no claims" (the killed mv run wrote
+            # markdown, not JSON). Now it is a FAILED gate entry, so the
+            # repair round tells the model to rewrite the file.
+            ledger.add("claims.json is malformed", None, "",
+                       f"{HELPER_DIR}/claims.json", "FAILED",
+                       claims_error + " -- rewrite the whole file as a "
+                       "JSON list of claim rows")
+        elif not claims:
+            # Gap 2 (fixed 7 Des 2026): a run ending with 0 claims used
+            # to pass the gate trivially. Now it fails explicitly, so
+            # the repair round tells the model to write claims.
+            ledger.add("no claims were written", None, "",
+                       f"{HELPER_DIR}/claims.json", "FAILED",
+                       "every number in the deliverable is unverified -- "
+                       "write one claim row per number in "
+                       "_harness/claims.json")
         await _write_evidence(session, ledger)
         summary = ledger.summary()
         await session.log(f"evidence gate round {round_no}: {summary}")

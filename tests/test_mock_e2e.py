@@ -61,6 +61,7 @@ MODEL_SCRIPT = [
 
 class FakeModelHandler(BaseHTTPRequestHandler):
     step = 0
+    script = MODEL_SCRIPT
 
     def log_message(self, *args):  # noqa: D102
         pass
@@ -68,9 +69,9 @@ class FakeModelHandler(BaseHTTPRequestHandler):
     def do_POST(self):  # noqa: D102, N802
         length = int(self.headers.get("Content-Length", 0))
         self.rfile.read(length)
-        idx = min(FakeModelHandler.step, len(MODEL_SCRIPT) - 1)
+        idx = min(FakeModelHandler.step, len(FakeModelHandler.script) - 1)
         FakeModelHandler.step += 1
-        reply = MODEL_SCRIPT[idx]
+        reply = FakeModelHandler.script[idx]
         tool_calls = [
             {"id": tc["id"], "type": "function",
              "function": {"name": tc["name"], "arguments": tc["arguments"]}}
@@ -160,47 +161,58 @@ async def fake_evaluator(uri: str, workdir: str, done_future: asyncio.Future):
                     "error": "no MCP servers in mock"}))
 
 
+def run_mock(workdir: str, script: list) -> str:
+    """Run serve.py + fake model once; return the final `done` message."""
+    FakeModelHandler.step = 0
+    FakeModelHandler.script = script
+    model_server = ThreadingHTTPServer(("127.0.0.1", 0), FakeModelHandler)
+    model_port = model_server.server_address[1]
+    threading.Thread(target=model_server.serve_forever, daemon=True).start()
+
+    env = dict(os.environ)
+    env["PORT"] = "18765"
+    env["MODEL_NAME"] = "test-model"
+    env["OPENAI_BASE_URL"] = f"http://127.0.0.1:{model_port}/v1"
+    env["OPENAI_API_KEY"] = "test-key"
+    env["HARNESS_BUDGET_SEC"] = "600"
+    env["WRAP_UP_SEC"] = "60"
+    env["MAX_TURNS"] = "20"
+    serve = subprocess.Popen(
+        [sys.executable, "serve.py"], cwd=ENTRY, env=env,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+    async def run():
+        loop = asyncio.get_running_loop()
+        done_future: asyncio.Future = loop.create_future()
+        await asyncio.sleep(2)  # let serve.py bind
+        await fake_evaluator("ws://127.0.0.1:18765", workdir, done_future)
+        return await asyncio.wait_for(done_future, timeout=120)
+
+    try:
+        return asyncio.run(run())
+    finally:
+        serve.terminate()
+        try:
+            serve.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            serve.kill()
+        if serve.stdout is not None:
+            serve.stdout.close()
+        model_server.shutdown()
+
+
+def _write_fixtures(workdir: str) -> None:
+    with open(os.path.join(workdir, "notes.txt"), "w") as fh:
+        fh.write("The wall shall be 200 mm thick.\n")
+    with open(os.path.join(workdir, "schedule.csv"), "w") as fh:
+        fh.write("item,load_kN\nA,100\nB,250\nC,50\n")
+
+
 class TestMockE2E(unittest.TestCase):
     def test_full_run(self):
         workdir = tempfile.mkdtemp(prefix="ple-mock-task-")
-        with open(os.path.join(workdir, "notes.txt"), "w") as fh:
-            fh.write("The wall shall be 200 mm thick.\n")
-        with open(os.path.join(workdir, "schedule.csv"), "w") as fh:
-            fh.write("item,load_kN\nA,100\nB,250\nC,50\n")
-        FakeModelHandler.step = 0
-        model_server = ThreadingHTTPServer(("127.0.0.1", 0), FakeModelHandler)
-        model_port = model_server.server_address[1]
-        threading.Thread(target=model_server.serve_forever, daemon=True).start()
-
-        env = dict(os.environ)
-        env["PORT"] = "18765"
-        env["MODEL_NAME"] = "test-model"
-        env["OPENAI_BASE_URL"] = f"http://127.0.0.1:{model_port}/v1"
-        env["OPENAI_API_KEY"] = "test-key"
-        env["HARNESS_BUDGET_SEC"] = "600"
-        env["WRAP_UP_SEC"] = "60"
-        env["MAX_TURNS"] = "20"
-        venv_python = sys.executable  # was /tmp/ple-venv (lost in a restart)
-        serve = subprocess.Popen(
-            [venv_python, "serve.py"], cwd=ENTRY, env=env,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-
-        async def run():
-            loop = asyncio.get_running_loop()
-            done_future: asyncio.Future = loop.create_future()
-            await asyncio.sleep(2)  # let serve.py bind
-            await fake_evaluator("ws://127.0.0.1:18765", workdir, done_future)
-            return await asyncio.wait_for(done_future, timeout=120)
-
-        try:
-            final = asyncio.run(run())
-        finally:
-            serve.terminate()
-            try:
-                serve.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                serve.kill()
-            model_server.shutdown()
+        _write_fixtures(workdir)
+        final = run_mock(workdir, MODEL_SCRIPT)
 
         self.assertIn("deliverable.md", final)
         self.assertTrue(os.path.exists(os.path.join(workdir, "deliverable.md")))
@@ -212,6 +224,61 @@ class TestMockE2E(unittest.TestCase):
         self.assertEqual(evidence["summary"]["VERIFIED"], 2,
                          f"both claims must verify, got {evidence['summary']}")
         self.assertEqual(evidence["summary"]["FAILED"], 0)
+
+    def test_malformed_claims_fails_gate(self):
+        """Gap 1 (7 Des 2026): a malformed claims.json must FAIL the gate,
+        not silently become 'no claims'. The repair round gets a FAILED
+        entry telling the model to rewrite the file; with the fake model
+        never fixing it, the final ledger still shows FAILED."""
+        script = [
+            {"content": "",
+             "tool_calls": [{"id": "c1", "name": "write_file",
+                             "arguments": json.dumps({
+                                 "path": "deliverable.md",
+                                 "content": "# Seismic diaphragm check\n\n"
+                                            "Wall thickness: 200 mm.\n"})}]},
+            {"content": "",
+             "tool_calls": [{"id": "c2", "name": "write_file",
+                             "arguments": json.dumps({
+                                 "path": "_harness/claims.json",
+                                 "content": "# claims\n- wall 200 mm\n"})}]},
+            {"content": "Deliverable written.", "tool_calls": []},
+        ]
+        workdir = tempfile.mkdtemp(prefix="ple-mock-malformed-")
+        _write_fixtures(workdir)
+        final = run_mock(workdir, script)
+
+        self.assertTrue(os.path.exists(os.path.join(workdir, "EVIDENCE.md")))
+        with open(os.path.join(workdir, "evidence.json")) as fh:
+            evidence = json.load(fh)
+        self.assertGreaterEqual(evidence["summary"]["FAILED"], 1,
+                                f"malformed claims must fail, got {evidence['summary']}")
+        self.assertIn("malformed", json.dumps(evidence["claims"]).lower())
+        self.assertIn("FAILED", final)
+
+    def test_no_claims_fails_gate(self):
+        """Gap 2 (7 Des 2026): a run ending with 0 claims must FAIL the
+        gate explicitly, not pass trivially."""
+        script = [
+            {"content": "",
+             "tool_calls": [{"id": "c1", "name": "write_file",
+                             "arguments": json.dumps({
+                                 "path": "deliverable.md",
+                                 "content": "# Seismic diaphragm check\n\n"
+                                            "Wall thickness: 200 mm.\n"})}]},
+            {"content": "Deliverable written.", "tool_calls": []},
+        ]
+        workdir = tempfile.mkdtemp(prefix="ple-mock-noclaims-")
+        _write_fixtures(workdir)
+        final = run_mock(workdir, script)
+
+        self.assertTrue(os.path.exists(os.path.join(workdir, "EVIDENCE.md")))
+        with open(os.path.join(workdir, "evidence.json")) as fh:
+            evidence = json.load(fh)
+        self.assertGreaterEqual(evidence["summary"]["FAILED"], 1,
+                                f"0-claim run must fail, got {evidence['summary']}")
+        self.assertIn("no claims", json.dumps(evidence["claims"]).lower())
+        self.assertIn("FAILED", final)
 
 
 if __name__ == "__main__":
