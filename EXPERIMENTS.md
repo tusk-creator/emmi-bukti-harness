@@ -766,3 +766,27 @@ menghasilkan httpx.TimeoutException (status None -> kebijakan retry transient
 di ask()). Tes unit: 41/41 LULUS (unittest, 316 dtk). Perubahan ini TIDAK
 mengubah perilaku run normal (call sehat ~10-60 dtk, jauh di bawah 300 dtk).
 
+### 9.3 Fire recheck — REGRESI, penyebab sangat mungkin KUOTA (7 Des ~18:00 WIB)
+Tujuan: konfirmasi fire bertahan 0,298 (ronde 2) dengan harness baru. HASIL:
+recheck #1 skor simulasi 0,0192 (4/208 poin; memo 2.562 karakter; 12 call,
+409 dtk); recheck #2 skor simulasi 0,0096 (2/208 poin; memo 3.658 karakter;
+15 call, 332 dtk). Ronde 2: 0,298 (62/208 poin; memo 17.557 karakter; 39 call,
+909 dtk; 27/48 item rubrik lolos vs 2 dan 1). Kedua recheck gagal total pada
+inti rubrik (bias through-wall physics, field-mean path lag vs steel-tie path,
+corrective scope) — memo pendek dan generik.
+DIAGNOSIS — BUKAN terbukti regresi harness: kedua recheck berjalan 100% di
+gemini-3.1-flash-lite (model terlemah), sedangkan ronde 2 memakai model kuat
+untuk 19/39 call (gemini-3.5-flash 13x + gemini-3-flash-preview 6x). Devrun
+memilih model dari kuota tersisa — sore ini kuota harian model kuat SUDAH
+HABIS dipakai PPC-lite (4 run) + mv (2 run) + fire, jadi pacer jatuh ke lite
+untuk semua call. Lite menulis memo pendek dan berhenti setelah 12-15 call;
+ronde 2 dengan model kuat menulis memo 7x lebih panjang. UJI YANG BENAR:
+ulangi fire SEKALI setelah reset kuota (~15:00 WIB, 8 Des) saat model kuat
+tersedia; bila saat itu fire kembali ~0,3, maka ini efek kuota, bukan harness.
+JANGAN ulangi fire malam ini — run lite-only ketiga hanya membuang kuota.
+Variabel perbaikan bila terkonfirmasi sistematis: rule pack fire (seperti
+frame/mv) dengan temuan fisika inti. Artefak: `run_summary-fire-recheck{,2}.json`,
+`run-fire-recheck{,2}.log`, `grade-fire-recheck{,2}.json`,
+`fire-recheck-workdir/`, `fire-recheck2-workdir/` di
+`devrun/runs/fire-test-validation-memo/`.
+
