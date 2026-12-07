@@ -517,7 +517,7 @@ Unit test: **38/38 lolos** (28 lama + 7 parser claims + 4 loader
 rule-pack; mock e2e 3 skenario menyusul di run penuh). Siklus ini
 tidak mengubah skor (tidak ada dev run) — fondasi untuk siklus ukur.
 
-### 9.1 PPC-lite k=1 di frame (baseline simulasi 0.1258) — DIRENCANAKAN
+### 9.1 PPC-lite k=1 di frame (baseline simulasi 0.1258) — REFERENSI BERJALAN
 Referensi = harness baru tanpa kandidat (RULEPACKS=0, WRAP80=0).
 Kandidat invariant = peringatan wrap-up 80% (WRAP80=1). Kandidat domain
 = rule pack frame (RULEPACKS=1). Composed = keduanya. Bandingkan PERILAKU
@@ -528,6 +528,21 @@ semua angka dilacak ke dokumen input): `rulepacks/frame-extension-method.md`
 (20.285 byte; terverifikasi termuat untuk instruction frame, tidak termuat
 untuk mv/fire). Pemicu: "frame extension over an occupied floor" |
 "constructability_4d".
+Run referensi diluncurkan 7 Des ~15:33 WIB (pid 11143, gemini-3-flash-preview,
+RULEPACKS=0, WRAP80=0). INSIDEN 15:46 WIB: run MACET di call ke-5 — 12+ menit
+tanpa respons, socket ke endpoint Gemini CLOSE-WAIT, proses idle di epoll_wait,
+timeout klien 600 dtk TIDAK menyelamatkan (tidak ada exception; kemungkinan
+http_client kustom httpx2 tanpa timeout yang ditegakkan). Bukti di
+`devrun/runs/frame-extension-method/run-ppc-ref-stalled.log` (4 call selesai,
+entri terakhir 08:33:29 UTC). TINDAKAN: kill SIGTERM pid 11143, luncurkan ulang
+dengan `devrun.py --resume frame-extension-method` (pid 12320, 08:46:45 UTC) —
+resume membaca 4 notes dari NOTES.md, budget 1500 dtk dimulai ulang, summary
+lama dipindah ke run_summary.prev.json. Run lanjutan BERJALAN NORMAL: call
+berikutnya kembali ~25-30 dtk, klien merotasi model ke gemini-3.5-flash saat
+3-flash-preview gagal (rotasi fallback bekerja). PELAJARAN: pasang timeout
+eksplisit di ModelClient (siklus berikutnya) — stall tanpa exception seperti ini
+tidak boleh menghabiskan budget 1500 dtk; resume terbukti bekerja sebagai
+penyelamat (ini pola agy-gemini yang diadopsi siklus 1).
 
 ### 9.2 MV rule pack — SELESAI 7 Des ~15:40 WIB (siklus 2)
 Brief peneliti tiba 7 Des 15:29 WIB: `~/workspace/emmi/kaggle/rulepacks/mv-brief.md`
