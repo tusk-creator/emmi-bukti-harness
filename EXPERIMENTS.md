@@ -636,6 +636,37 @@ secara spesifik dan dapat dijelaskan mekanismenya, bukan delta skor).
 Ini sesuai kejujuran paper Harness2: stochasticity eksekusi membatasi bukti.
 Artefak: `run_summary-ppc-invariant.json`, `run-ppc-invariant.log`,
 `grade-ppc-invariant.json`, `invariant-workdir/`.
+COMPOSED (pack + wrap80) — SELESAI: skor simulasi 0.1611 (7 Des 17:10 WIB),
+SKOR FRAME TERBAIK SEJAUH INI. Run diluncurkan 09:56:xx UTC (RULEPACKS=1,
+WRAP80=1): SELESAI 10:09:50 UTC, 30 model call, wall 810,0 dtk. Skor:
+combined 0,1611 (mean_p 0,8025 — tertinggi sejauh ini, vs ronde 2 0,3887;
+mean_O 0,7101, frac_gated 0) — mengalahkan ronde 2 (0,1258), referensi
+(0,1003), domain (0,1075), invariant (0,0385). Keluarga lolos 1,0 (23/29):
+F02, F03, F04, F05, F06, F07, F08, F09, F10, F12, F13, F14, F15, F16, F19,
+F20, F21, F22, F23, F24, F27, F28, F29; parsial F18 0,2727; gagal: F01,
+F11, F17, F25, F26. Evidence gate round 0 GAGAL (1 FAILED: claims.json tidak
+ada — model mau selesai dengan deliverable belum lengkap + tanpa klaim) ->
+repair round -> round 1: 11 klaim, 11 VERIFIED. GUARD SIKLUS 1 TERBUKTI
+MENYELAMATKAN RUN INI: tanpa guard, run akan berakhir dengan paket tak
+lengkap + 0 klaim (skor tetap dihitung dari zip tak lengkap). Klaim: 10/11
+masih kutipan parameter, tapi 1 klaim nilai deliverable ("Stability demand
+Z-A-N L2 = 6277,6 lb") — model mulai mengklaim angka output di repair round.
+WRAP80 TIDAK TERPICU LAGI di composed (run 54% budget; grep log kosong) —
+perbaikan composed TIDAK boleh diklaim sebagai efek wrap-up warning.
+KEPUTUSAN COMPOSE (dari bukti, sesuai metode PPC): (1) PERTAHANKAN rule pack
+(loader default ON untuk frame; pack mv menyusul diukur) — pack memperbaiki
+keluarga target secara mekanistis (F07/F20/F28/F29/F03/F06/F02 di composed)
+dan composed adalah skor terbaik; (2) WRAP80 TIDAK DI-COMPOSE ke default —
+tidak ada bukti efek (tidak pernah terpicu dalam 2 run); tetap opt-in via
+env untuk run panjang; (3) guard siklus 1 + resume DIPERTAHANKAN (terbukti
+menyelamatkan run); (4) CATATAN BIAYA PACK: F01 (precedence) = 0,0 di KEDUA
+run pack (domain + composed) vs 1,0 di kedua run tanpa pack — efek samping
+sistematis pack yang harus diperbaiki siklus berikut (tambahkan langkah
+"verifikasi tiap predecessor muncul lebih awal di construction_sequence.csv"
+ke pack); (5) TETAP GAGAL DI MANA-MANA: F11 (yard stock), F25/F26 (register)
+— register adalah lever terbesar berikutnya (recall 0 di semua run).
+Artefak: `run_summary-ppc-composed.json`, `run-ppc-composed.log`,
+`grade-ppc-composed.json`, `composed-workdir/`.
 
 ### 9.2 MV rule pack — SELESAI 7 Des ~15:40 WIB (siklus 2)
 Brief peneliti tiba 7 Des 15:29 WIB: `~/workspace/emmi/kaggle/rulepacks/mv-brief.md`
