@@ -517,7 +517,8 @@ Unit test: **38/38 lolos** (28 lama + 7 parser claims + 4 loader
 rule-pack; mock e2e 3 skenario menyusul di run penuh). Siklus ini
 tidak mengubah skor (tidak ada dev run) — fondasi untuk siklus ukur.
 
-### 9.1 PPC-lite k=1 di frame (baseline simulasi 0.1258) — REFERENSI BERJALAN
+### 9.1 PPC-lite k=1 di frame (baseline simulasi 0.1258) — REFERENSI SELESAI:
+# skor simulasi 0.1003 (7 Des 16:32 WIB)
 Referensi = harness baru tanpa kandidat (RULEPACKS=0, WRAP80=0).
 Kandidat invariant = peringatan wrap-up 80% (WRAP80=1). Kandidat domain
 = rule pack frame (RULEPACKS=1). Composed = keduanya. Bandingkan PERILAKU
@@ -543,6 +544,47 @@ berikutnya kembali ~25-30 dtk, klien merotasi model ke gemini-3.5-flash saat
 eksplisit di ModelClient (siklus berikutnya) — stall tanpa exception seperti ini
 tidak boleh menghabiskan budget 1500 dtk; resume terbukti bekerja sebagai
 penyelamat (ini pola agy-gemini yang diadopsi siklus 1).
+STALL KE-2 (16:02 WIB): call ke-~9 macet 7,5 menit, socket ESTAB (bukan
+CLOSE-WAIT) — kemungkinan generasi panjang yang tak kunjung kembali; kill +
+resume ke-2 (pid 13378, 08:58:55 UTC; 8 notes). STALL KE-3 (16:08 WIB):
+call macet lagi, socket CLOSE-WAIT — kill + resume ke-3 (pid 15637,
+09:08:33 UTC; 29 notes). Resume ke-3 sempat lambat di call pertama (~6 menit)
+lalu kembali normal. TOTAL 3 stall dalam 1 run referensi — pola endpoint
+Gemini via proxy yang intermittently hang pada call konteks panjang
+(~60 ribu token input). Mitigasi sementara: kill + resume (murah — notes
+dipertahankan, konteks malah mengecil: input/call turun 63 ribu -> 23 ribu
+token). Mitigasi permanen (siklus berikut, SETELAH PPC-lite selesai agar
+perbandingan tetap bersih): timeout eksplisit di ModelClient.
+HASIL REFERENSI (segmen akhir, 40 model call, wall 1.248 dtk, selesai
+09:29:13 UTC = 16:29 WIB): skor simulasi frame 0.1003 (combined_score grader;
+mean_p 0,6332, mean_O 0,6085, frac_gated 0). Bandingkan ronde 2: 0,1258
+(mean_p 0,3887). mean_p NAIK TAJAM (0,3887 -> 0,6332) tapi skor TURUN karena
+frac_gated tetap 0 — rumus skor didominasi p^2 saat G=0. Keluarga lolos 1,0
+(18/29): F01, F04, F05, F08, F09, F10, F12, F13, F14, F15, F16, F17, F18,
+F19, F22, F23, F24, F27; F21 parsial 0,3636. GAGAL (0,0): F02, F03, F06,
+F07, F11, F20, F25, F26, F28, F29. Vs ronde 2: MENANG F13 (finish hari 102
+vs 597 — programme paralel tanpa rule pack!), F14, F05, F09; KALAH F02,
+F03, F11 (ronde 2 lolos — kemungkinan efek DEVRUN_HINT ronde 2; referensi
+sengaja tanpa hint agar perbandingan bersih). Tetap gagal di kedua run:
+F07, F20, F25, F26, F28. Artefak: `devrun/runs/frame-extension-method/
+run_summary-ppc-ref.json`, `run-ppc-ref.log`, `grade-ppc-ref.json`,
+`ref-workdir/` (output + _harness + DIGEST/EVIDENCE).
+EVIDENCE: 47 klaim, 47 VERIFIED, 0 UNVERIFIED, 0 FAILED — TAPI semua 47
+adalah kutipan parameter TWP-09 (deadline 250 hari, dsb.), NOL klaim tentang
+nilai deliverable (finish day, crane hours, braced bays, tie levels,
+register recall). Gate bukti lolos secara vakum: model memilih klaim yang
+mudah dikutip, bukan yang membuktikan outputnya benar. TEMUAN HARNESS
+(siklus berikut): wajibkan klaim atas nilai deliverable, atau verifikasi
+nilai deliverable terhadap recompute — kalau tidak, angka VERIFIED tidak
+berarti apa-apa untuk skor.
+REBUILD LOOP: setelah deliverable jadi (09:03), model mengulang perintah
+`generate_outputs.py && zip` ~10x (T21-T26 di NOTES.md) sampai deadline
+memaksa selesai — harness tidak memberi sinyal "deliverable sudah jadi,
+berhenti". Ini yang seharusnya dicegah peringatan wrap-up 80% (kandidat
+invariant) + sinyal selesai yang lebih tegas. Kuota: 40 call segmen akhir
+(32x gemini-3.5-flash-lite, 4x preview, 4x 3.5-flash); total run ~72 call
+Gemini sejak reset 08:00 UTC; 429 sempat muncul (rotasi fallback
+menanganinya, run tidak mati).
 
 ### 9.2 MV rule pack — SELESAI 7 Des ~15:40 WIB (siklus 2)
 Brief peneliti tiba 7 Des 15:29 WIB: `~/workspace/emmi/kaggle/rulepacks/mv-brief.md`
