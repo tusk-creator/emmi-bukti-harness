@@ -614,6 +614,28 @@ dipertahankan (perbaikan target nyata + efisiensi besar), TAPI regresi
 F01/F04/F09/F14/F17/F18 harus diatasi di composed — kandidat invariant
 (peringatan wrap-up 80%) diuji apakah membuat model memverifikasi sebelum
 selesai.
+KANDIDAT INVARIANT (peringatan wrap-up 80%) — SELESAI tapi TIDAK MENGUJI
+WRAP80: skor simulasi 0.0385 (7 Des 16:55 WIB). Run diluncurkan 09:40:xx UTC
+(RULEPACKS=0, WRAP80=1): SELESAI 09:55:04 UTC, 39 model call, wall 866,7 dtk,
+tanpa stall. Skor: combined 0,0385 (mean_p 0,3918, mean_O 0,9443, frac_gated 0)
+— JAUH di bawah referensi 0,1003. Keluarga lolos 1,0 (13/29): F01, F04, F05,
+F08, F13, F20, F21, F22, F23, F24, F27; parsial F09 0,3636; gagal: F02, F03,
+F06, F07, F10, F11, F12, F14, F15, F16, F17, F18, F19, F25, F26, F28, F29.
+Evidence: 8 klaim, 8 VERIFIED (lagi-lagi kutipan parameter).
+TAPI: run selesai di 58% budget (874 dtk dari 1500 dtk) — peringatan 80%
+("stop exploring, finalize now") TIDAK PERNAH TERKIRIM (grep log: satu-satunya
+"wrap" adalah baris startup budget). Jadi probe ini BUKAN uji WRAP80; ini
+secara efektif run referensi KEDUA (RULEPACKS=0, WRAP80 tidak terpicu).
+TEMUAN BESAR — VARIANS ANTAR-RUN: dua run referensi yang sama-sama tanpa
+kandidat memberi 0,1003 vs 0,0385. Model membangun dengan jalur berbeda
+(reference: generator file; invariant: snippet python inline per file) dan
+hasil keluarga sangat berbeda. Selisih +0,0072 kandidat domain berada DALAM
+noise — JANGAN klaim pack menaikkan skor dari satu run; bukti yang sah
+adalah perilaku per keluarga (pack memperbaiki F07/F20/F28/F29/F03/F21
+secara spesifik dan dapat dijelaskan mekanismenya, bukan delta skor).
+Ini sesuai kejujuran paper Harness2: stochasticity eksekusi membatasi bukti.
+Artefak: `run_summary-ppc-invariant.json`, `run-ppc-invariant.log`,
+`grade-ppc-invariant.json`, `invariant-workdir/`.
 
 ### 9.2 MV rule pack — SELESAI 7 Des ~15:40 WIB (siklus 2)
 Brief peneliti tiba 7 Des 15:29 WIB: `~/workspace/emmi/kaggle/rulepacks/mv-brief.md`
