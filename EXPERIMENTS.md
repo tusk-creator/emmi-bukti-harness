@@ -585,6 +585,35 @@ invariant) + sinyal selesai yang lebih tegas. Kuota: 40 call segmen akhir
 (32x gemini-3.5-flash-lite, 4x preview, 4x 3.5-flash); total run ~72 call
 Gemini sejak reset 08:00 UTC; 429 sempat muncul (rotasi fallback
 menanganinya, run tidak mati).
+KANDIDAT DOMAIN (rule pack frame) — SELESAI: skor simulasi 0.1075
+(7 Des 16:40 WIB). Run diluncurkan 09:32:xx UTC (RULEPACKS=1, WRAP80=0):
+SELESAI 09:39:33 UTC, 21 model call, wall 448,3 dtk — TANPA stall, TANPA
+rebuild loop. Rule pack memangkas run drastis (1248 dtk/40 call ->
+448 dtk/21 call): model langsung punya semua angka, langsung tulis
+generator. Skor: combined 0,1075 (mean_p 0,6552, mean_O 0,6242,
+frac_gated 0) — naik +0,0072 vs referensi 0,1003, masih di bawah ronde 2
+0,1258 (ronde 2 pakai hint). Keluarga: LOLOS 1,0 (18/29): F03, F05, F07,
+F08, F10, F12, F13, F15, F16, F19, F20, F21, F22, F23, F24, F27, F28, F29;
+parsial F02 0,5455, F04 0,0909, F09 0,3636; GAGAL: F01, F06, F11, F14, F17,
+F18, F25, F26. PERILAKU vs referensi: pack MEMPERBAIKI tepat yang
+ditargetkan — F07 (0 -> 1,0; tabel satu-kombo-valid SF-3/5/7), F20
+(0 -> 1,0; mudsill/bearing), F28+F29 (0 -> 1,0; kalimat template),
+F03 (0 -> 1,0), F21 (0,3636 -> 1,0), F02 parsial (0 -> 0,5455).
+TAPI pack MERUSAK yang lain karena model terburu-buru: F01 (1,0 -> 0,0;
+precedence logic), F14 (1,0 -> 0,0; occupancy), F17 (1,0 -> 0,0),
+F18 (1,0 -> 0,0), F04 (1,0 -> 0,0909), F09 (1,0 -> 0,3636). Model
+membangun generator dalam sekali jalan tanpa verifikasi ulang logika
+programme/occupancy. Evidence: 10 klaim, 10 VERIFIED — sedikit klaim,
+tetap kutipan parameter (vakum seperti referensi, tapi lebih sedikit).
+Tetap gagal di SEMUA run sejauh ini: F06, F11, F25, F26 (register recall/
+values paling keras — pack mencantumkan ~98 requirement tapi model tetap
+tidak menghasilkannya). Artefak: `run_summary-ppc-domain.json`,
+`run-ppc-domain.log`, `grade-ppc-domain.json`, `domain-workdir/`.
+KEPUTUSAN SEMENTARA (compose menunggu invariant + composed): pack layak
+dipertahankan (perbaikan target nyata + efisiensi besar), TAPI regresi
+F01/F04/F09/F14/F17/F18 harus diatasi di composed — kandidat invariant
+(peringatan wrap-up 80%) diuji apakah membuat model memverifikasi sebelum
+selesai.
 
 ### 9.2 MV rule pack — SELESAI 7 Des ~15:40 WIB (siklus 2)
 Brief peneliti tiba 7 Des 15:29 WIB: `~/workspace/emmi/kaggle/rulepacks/mv-brief.md`
