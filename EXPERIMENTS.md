@@ -698,4 +698,36 @@ dev run mv dengan pack ini (setelah PPC-lite frame selesai, antrean Gemini
 CATATAN UKURAN: pack mv 76,7 KB (~19 ribu token) vs pack frame 20,3 KB —
 biaya konteks per call naik; bila run mv kehabisan konteks/kuota, pertimbangkan
 pack ringkas + brief dibaca model lewat tools. Keputusan dicatat di siklus ukur.
+HASIL UKUR mv-pack (penuh 76,7 KB) — GAGAL TOTAL, skor simulasi 0.0000
+(7 Des 17:21 WIB; run 10:11:21–10:21:04 UTC, 24 model call, wall 584,9 dtk,
+tanpa stall). Semua keluarga H01–H11 + S01–S17 = 0,0; mean_p 0,0; register
+recall 0,0; register_rows_filed HANYA 1 (dari 41 baris R01–R41); findings
+S11–S17 semua false; bond_rate 0. Workbook nyaris kosong: Segments /
+Structures / Pulls hanya header, Register 1 baris data, Findings 1 baris.
+Model men-zip template di call ke-2, lalu menulis generator kerangka dan
+selesai — pack 76 KB TIDAK PERNAH DICERNA (output model per call hanya
+18–65 token; pack menenggelamkan prompt, bukan menuntun). Evidence: 3 klaim,
+3 VERIFIED — lagi-lagi kutipan parameter/rumus, nol nilai deliverable.
+KESIMPULAN SIKLUS: pack penuh DITOLAK untuk mv (0,0000 < ronde 2 0,0055 —
+REVERT: pack penuh bukan default mv). Variabel berikutnya: UKURAN PACK —
+buat pack RINGKAS (~20 KB, seukuran pack frame yang terbukti bekerja) yang
+memimpin dengan REGISTER (41 baris R01–R41 + skema kolom) dan aturan keras
+inti saja, lalu ukur ulang. Artefak: `run_summary-mv-pack.json`,
+`run-mv-pack.log`, `grade-mv-pack.json`, `mv-pack-workdir/` di
+`devrun/runs/mv-conveyance-study/`.
+PACK RINGKAS v2 — DITULIS 7 Des ~17:40 WIB (siklus 3): `rulepacks/
+mv-conveyance-study.md` kini 62.095 byte (dari 76.740 — HANYA 19% lebih kecil;
+pack penuh dipindah ke `~/workspace/emmi/kaggle/rulepacks/mv-pack-full.md`
+supaya loader tidak memuat ganda — loader mengambil file pertama yang cocok
+secara alfabetis, dan "-full" mengalahkan nama dasar). JUJUR: v2 BUKAN pack
+20 KB — aturan keras + daftar harga dipertahankan karena model butuh angka itu
+(tanpa membaca ulang semua quote via tools). Yang BERUBAH adalah STRUKTUR:
+§0 "kenapa run lalu 0.0000" + §1 completion checklist (jumlah baris minimum
+per sheet) + §2 REGISTER DULUAN (40+ baris, satu per requirement) + §9
+verify-before-zipping + instruksi klaim nilai deliverable (bukan kutipan
+parameter). Variabel yang diuji v2 = struktur checklist/register-first, BUKAN
+ukuran. Loader terverifikasi memuat v2 (61.744 karakter). Bila v2 juga gagal,
+variabel berikutnya: pack benar-benar pendek (~20 KB, aturan saja, model baca
+dokumen sumber via tools) atau bangun dua pass (workbook dulu, register/
+findings kemudian).
 
