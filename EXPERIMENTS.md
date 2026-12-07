@@ -473,3 +473,65 @@ notes) — not more turns.
 Token totals for 2 Dec (fresh daily file): preview 1,006,409 in /
 13,551 out; 3.5-flash-lite 1,178,705 in / 27,423 out. Cash cost $0
 (free tier, no card).
+
+## 9. Fase 3 hill-climbing — 7 Des 2026 (manual simulation, NOT official Harbor scores)
+
+Preflight build LULUS 7 Des 2026 15:20 WIB (HERMES_RISET terisi lewat
+Hermes attempt 6); entry code boleh ditulis. Bounty BESAR ($400.000):
+10+ siklus, 1 variabel per siklus, ukur pakai grader devrun, commit kalau
+naik / revert kalau turun (git lokal di folder entry; repo GitHub
+tusk-digital-id masih suspend, jadi commit lokal saja). Review wajib
+Kilo/Qwen sebelum submit (Fase 4). Semua skor di sini SIMULASI.
+
+### 9.0 Siklus 1 — deterministik, tanpa model call (7 Des ~15:30 WIB)
+Perubahan kode (commit lokal `f1a41ca`):
+1. **Tutup celah guard 1**: `claims.json` malformed (bukan JSON / bukan
+   list) kini jadi entri FAILED di ledger ("claims.json is malformed --
+   rewrite the whole file as a JSON list"), bukan diam-diam "no claims".
+   Parser dipisah ke `_parse_claims_file` (murni, unit-testable).
+2. **Tutup celah guard 2**: run 0-klaim kini gagal eksplisit (entri FAILED
+   "no claims were written"), bukan lolos trivial. Repair round
+   menyuruh model menulis claims.json; setelah 2 repair round tetap 0
+   klaim, ledger akhir tetap FAILED — jujur.
+3. **Resume**: `solve()` membaca `_harness/NOTES.md` yang ada dan
+   menggunakannya sebagai seed working-notes; `devrun.py --resume`
+   mempertahankan workdir + NOTES.md (tidak wipe/copy ulang) dan
+   menambahkan blok RESUME ke instruksi. Menjawab kematian run oleh
+   SIGTERM (mv attempt 1, 2 Des).
+4. **Pin versi** (pola pi-opus/hermes-opus): `requirements.txt` dipin
+   `openai==3.60.0, websockets==17.4, httpx2==2.16.2` + `requirements.lock`
+   (15 paket, disalin dari `pip freeze` venv yang dipakai semua dev run;
+   ketiganya terverifikasi ada di PyPI).
+5. **Rule-pack loader**: `rulepacks/<task>.md` dicocokkan lewat frasa
+   TRIGGERS di teks instruksi (pesan task eval resmi TIDAK membawa task
+   id — diverifikasi di `ple-kit/kit/protocol.py:task_message`); dimuat
+   sebagai pesan user terpisah setelah instruksi. `RULEPACKS=0`
+   menonaktifkannya (dipakai run referensi PPC-lite).
+6. **Peringatan wrap-up 80%** (pola hermes-opus, kandidat invariant
+   PPC-lite): `HARNESS_WRAP80=1` mengaktifkan satu pesan "stop exploring,
+   finalize now" saat 80% budget loop terpakai. Default mati.
+7. **Retry request** sudah ada di `model_client.py` (RETRY_WAITS 6x
+   backoff + rotasi model + perbaikan 400) — setara retry 8x pi-opus;
+   tidak diubah, hanya dicatat.
+Unit test: **38/38 lolos** (28 lama + 7 parser claims + 4 loader
+rule-pack; mock e2e 3 skenario menyusul di run penuh). Siklus ini
+tidak mengubah skor (tidak ada dev run) — fondasi untuk siklus ukur.
+
+### 9.1 PPC-lite k=1 di frame (baseline simulasi 0.1258) — DIRENCANAKAN
+Referensi = harness baru tanpa kandidat (RULEPACKS=0, WRAP80=0).
+Kandidat invariant = peringatan wrap-up 80% (WRAP80=1). Kandidat domain
+= rule pack frame (RULEPACKS=1). Composed = keduanya. Bandingkan PERILAKU
+(klaim terverifikasi, hard family lolos), bukan cuma skor; bila bukti
+tidak mendukung compose, pertahankan harness lama.
+Rule pack frame ditulis dari `rulepacks/frame-brief.md` (800 baris,
+semua angka dilacak ke dokumen input): `rulepacks/frame-extension-method.md`
+(20.285 byte; terverifikasi termuat untuk instruction frame, tidak termuat
+untuk mv/fire). Pemicu: "frame extension over an occupied floor" |
+"constructability_4d".
+
+### 9.2 MV rule pack — MENUNGGU brief peneliti (subagent, 7 Des)
+Target mv ~0.10 (dari 0.0055) dengan frame bertahan 0.1258. Pemicu
+rencana: "conveyance study for the 13.8 kV" | "Pacific Crest Space
+Force Annex". Setelah brief tiba, tulis
+`rulepacks/mv-conveyance-study.md`, lalu ukur dengan dev run mv.
+
