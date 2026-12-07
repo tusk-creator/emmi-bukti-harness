@@ -529,9 +529,34 @@ semua angka dilacak ke dokumen input): `rulepacks/frame-extension-method.md`
 untuk mv/fire). Pemicu: "frame extension over an occupied floor" |
 "constructability_4d".
 
-### 9.2 MV rule pack — MENUNGGU brief peneliti (subagent, 7 Des)
-Target mv ~0.10 (dari 0.0055) dengan frame bertahan 0.1258. Pemicu
-rencana: "conveyance study for the 13.8 kV" | "Pacific Crest Space
-Force Annex". Setelah brief tiba, tulis
-`rulepacks/mv-conveyance-study.md`, lalu ukur dengan dev run mv.
+### 9.2 MV rule pack — SELESAI 7 Des ~15:40 WIB (siklus 2)
+Brief peneliti tiba 7 Des 15:29 WIB: `~/workspace/emmi/kaggle/rulepacks/mv-brief.md`
+(1.064 baris, ~90 KB; grader-internal project.json / lower_bounds.json /
+calibration.json TIDAK dibaca — semua angka dilacak ke dokumen input).
+Rule pack ditulis darinya: `rulepacks/mv-conveyance-study.md` (76.740 byte,
+commit bb645e4; loader terverifikasi: instruksi mv -> pack ini, 76.211 karakter;
+frame tetap -> pack frame; instruksi tak terkait -> None).
+Isi kunci: C01-C07 (pickup PDS Rev D, F1 640 A; LF; fault); admissibility
+(CEDB ya; UEDB/DBC tidak; HDD whole-run tidak, crossing saja; OH tergantung
+rute; C05 RMC ya, EMT tidak, TRAY-EN ya, TRAY-LD tidak); H10 memaksa kabel
+>=250 kcmil SEMUA item (16,6 kA vs 16,5/14,2/15,8); H03 cover per-segmen
+(18/24/50 in, HDD 48/120 in), spares ceil(n/2) min 1; H06 SWBP 600 lb/ft
+(bukan 1.000 — submittal approved), jam 2,8-3,2 dilarang, tension maks
+0,006 lb/cmil x 2 konduktor, cap 10.000 lb; H09 Type C di B-7/B-10 + di bawah
+GW (GW hanya B-7 @4,0 ft, B-10 @3,0 ft); H04 ampacity (rho boring terdekat,
+next-higher, tanpa interpolasi; tabel ACSR + air C05); H05/H07/H08/H11;
+S01-S10: takeoff codes + labor units/konversi (67/80, puller 0,85, bucket
+0,85), loaded rates (LINEMAN $109,18 ... SPLICER_IN $116,68), material +
+PPI 1,0238 + tax 9,5%, rollup JOOH 9,5 / HOOH 4,5 / profit ~7,95%
+INTERPRETASI / bond graduated + surcharge 3% / escalation ~1,0194
+INTERPRETASI / contingency 5% / SIOH 5,7% / ACF=1; findings F-1..F-8
+(F-8 kandidat, belum terverifikasi penuh); geometri site; 12 gap yang tidak
+boleh dikarang (termasuk total hourly rates EP Vol 7 Table 2-1 — agen baca
+tabel langsung — dan basis fuel cost Area Factors Region VII).
+Target mv ~0.10 (dari 0.0055) dengan frame bertahan 0.1258. Langkah berikut:
+dev run mv dengan pack ini (setelah PPC-lite frame selesai, antrean Gemini
+20 req/hari — hemat kuota), ukur dengan grade_mv.py.
+CATATAN UKURAN: pack mv 76,7 KB (~19 ribu token) vs pack frame 20,3 KB —
+biaya konteks per call naik; bila run mv kehabisan konteks/kuota, pertimbangkan
+pack ringkas + brief dibaca model lewat tools. Keputusan dicatat di siklus ukur.
 
