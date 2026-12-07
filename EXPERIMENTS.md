@@ -730,4 +730,30 @@ ukuran. Loader terverifikasi memuat v2 (61.744 karakter). Bila v2 juga gagal,
 variabel berikutnya: pack benar-benar pendek (~20 KB, aturan saja, model baca
 dokumen sumber via tools) atau bangun dua pass (workbook dulu, register/
 findings kemudian).
+HASIL UKUR mv-pack v2 (slim, 62 KB) — SKOR TETAP 0.0000 TAPI PERILAKU BERUBAH
+(7 Des 17:40 WIB; run 10:27:xx–10:40:14 UTC, 17 model call, wall 826,3 dtk,
+tanpa stall). Skor simulasi 0,0000 (mean_p 0,0; semua keluarga H01–H11 +
+S01–S10 = 0,0; item C03/C07 masing-masing 0,0). YANG MEMBAIK: Register 43
+baris terisi (dari 1) — recall 0,282 (dari 0,0); Findings 5/7 ketemu (S12
+SWBP, S13 soil, S14 water depth, S16 ACF, S17 tree survey; S11 wage mod +
+S15 pickup masih hilang); bond rate 0,0218 terhitung (dari 0,0); Markups 10
+baris lengkap; Items 7 baris terisi. YANG MASIH GAGAL: Alternatives 35 baris
+berisi PLACEHOLDER — semua type angka identik (labor 100, direct 3500),
+admissible 'Y' untuk UEDB/DBC/HDD yang seharusnya N, governing_clause
+'Clause'; Takeoff hanya 2 baris data; Segments/Structures/Pulls 1 baris data
+masing-masing; LaborRates 1 baris; Items route_length 1000 untuk semua,
+total cost 0. Model mengisi sheet MUDAH (Register/Findings/Markups) dan
+MEMALSUKAN sheet SULIT (takeoff, pulling, costing 34 alternatif). Evidence:
+14 klaim, 14 VERIFIED — lagi-lagi kutipan parameter/markup, nol nilai
+deliverable. KESIMPULAN SIKLUS: struktur checklist/register-first TERBUKTI
+memperbaiki register + findings, tapi TIDAK menyelesaikan mv — bottleneck
+bukan pack, melainkan model lite tidak mampu menghitung takeoff + pulling +
+rollup 34 alternatif dalam ~17 call. Variabel berikutnya: (a) model lebih kuat
+untuk mv (gemini-3-flash-preview, bukan lite) — frame membuktikan lite cukup
+untuk frame, mv jauh lebih berat; (b) staged build — bangun sheet demi sheet
+dengan verifikasi per sheet (perubahan harness, bukan pack). Target mv ~0,10
+BELUM TERCAPAI; mean simulasi saat ini: frame 0,1611 (composed) + mv 0,0000 +
+fire 0,298 (ronde 2, belum dicek ulang) -> mean ~0,153. Artefak:
+`run_summary-mv-slim.json`, `run-mv-slim.log`, `grade-mv-slim.json`,
+`mv-slim-workdir/` di `devrun/runs/mv-conveyance-study/`.
 
