@@ -756,4 +756,13 @@ BELUM TERCAPAI; mean simulasi saat ini: frame 0,1611 (composed) + mv 0,0000 +
 fire 0,298 (ronde 2, belum dicek ulang) -> mean ~0,153. Artefak:
 `run_summary-mv-slim.json`, `run-mv-slim.log`, `grade-mv-slim.json`,
 `mv-slim-workdir/` di `devrun/runs/mv-conveyance-study/`.
+SIKLUS 4 — TIMEOUT EKSPLISIT ModelClient (7 Des ~17:47 WIB): `model_client.py`
+kini `MODEL_TIMEOUT` (default 300 dtk, env override) diteruskan ke httpx
+AsyncClient (`Timeout(300, connect=30)`) dan ke AsyncOpenAI (`timeout=300`).
+Alasan: run referensi PPC-lite stall 3x — socket CLOSE-WAIT, proses idle di
+epoll_wait, tanpa exception; default 600 dtk OpenAI tidak pernah terpicu karena
+transport httpx2 custom tidak membawa timeout sendiri. Timeout yang terpicu
+menghasilkan httpx.TimeoutException (status None -> kebijakan retry transient
+di ask()). Tes unit: 41/41 LULUS (unittest, 316 dtk). Perubahan ini TIDAK
+mengubah perilaku run normal (call sehat ~10-60 dtk, jauh di bawah 300 dtk).
 

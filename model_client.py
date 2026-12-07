@@ -35,6 +35,15 @@ import time
 from protocol import TaskCancelled
 
 RETRY_WAITS = [5, 10, 20, 40, 80, 120]  # seconds, capped by the wrap-up deadline
+# Explicit per-call timeout (seconds; MODEL_TIMEOUT env overrides). The
+# reference PPC-lite run stalled 3x with a hung socket (CLOSE-WAIT, process
+# idle in epoll_wait, no exception): the OpenAI client's 600 s default never
+# fired because the custom httpx2 transport carried no timeout of its own.
+# A hung call must raise httpx.TimeoutException (status None -> retried by
+# ask()'s transient-failure policy) instead of hanging the run until the
+# 1500 s budget dies. 300 s is far above a healthy call (~10-60 s for the
+# lite models) and far below the run budget.
+MODEL_TIMEOUT = float(os.environ.get("MODEL_TIMEOUT", "300"))
 MAX_OUTPUT_TOKENS = int(os.environ.get("MAX_OUTPUT_TOKENS", "32000"))
 MAX_PROMPT_TOKENS = int(os.environ.get("MAX_PROMPT_TOKENS", "0"))
 # Rolling per-minute token cap used by the pacer (default 7000 = the
@@ -239,13 +248,17 @@ class ModelClient:
         for mod_name in ("httpx2", "httpx"):
             try:
                 mod = __import__(mod_name)
-                http_client = mod.AsyncClient(headers={"User-Agent": _BROWSER_UA})
+                http_client = mod.AsyncClient(
+                    headers={"User-Agent": _BROWSER_UA},
+                    timeout=mod.Timeout(MODEL_TIMEOUT, connect=30.0),
+                )
                 break
             except ImportError:
                 continue
         self.client = AsyncOpenAI(  # reads OPENAI_BASE_URL / OPENAI_API_KEY
             default_headers={"User-Agent": _BROWSER_UA},
             http_client=http_client,
+            timeout=MODEL_TIMEOUT,
         )
         # Gemini's OpenAI-compatible endpoint cannot replay native
         # function calls (it requires a thought_signature the OpenAI
