@@ -790,3 +790,130 @@ frame/mv) dengan temuan fisika inti. Artefak: `run_summary-fire-recheck{,2}.json
 `fire-recheck-workdir/`, `fire-recheck2-workdir/` di
 `devrun/runs/fire-test-validation-memo/`.
 
+### 9.4 Fire recheck #3 — HIPOTESIS KUOTA TERBUKTI, skor MELAMPAUI ronde 2 (9 Des ~15:16 WIB)
+Run diluncurkan 9 Des 15:16 WIB (pid 4526, detached, setelah probe kuota
+15:15 WIB LOLOS). SELESAI 15:25 WIB, 27 model call, wall 524,3 dtk, status
+done, tanpa stall, tanpa 429 (satu-satunya "429" di log adalah angka token
+42950, bukan error).
+MIX MODEL: gemini-3-flash-preview 13x, gemini-3.5-flash 9x,
+gemini-3.1-flash-lite 5x — model kuat 22/27 (81%). Bandingkan recheck #1/#2:
+100% lite (12 dan 15 call).
+SKOR SIMULASI: **0,4567** (95/208 poin, 30/48 item rubrik lolos; judge
+gemini-3.1-flash-lite, 1 call, sama seperti recheck sebelumnya). Ronde 2:
+0,2981 (62/208, 27/48). Recheck #1: 0,0192 (4/208, 2/48). Recheck #2:
+0,0096 (2/208, 1/48).
+Memo: validation_memo.md 4.634 karakter + .docx 39.107 B (ronde 2: .md
+13.589 karakter, judge baca 17.557 karakter; recheck3 judge baca 9.384
+karakter) — memo LEBIH PENDEK tapi skor LEBIH TINGGI: kepadatan/presisi
+mengalahkan panjang.
+Per-item: recheck3 lolos 6 item yang gagal di ronde 2 (idx 5 rating
+bersertifikat 10 poin, 13, 16, 23, 30, 34) dan kehilangan 3 (15, 21, 40).
+Lima item inti fisika (idx 0–4, masing-masing 10 poin: bias through-wall,
+field-mean lag vs steel-tie, corrective scope, under-predicted field mean,
+non-conservative bias) GAGAL DI SEMUA RUN sejauh ini — termasuk ronde 2
+dan recheck3. Itu 50 poin yang belum pernah tersentuh: variabel perbaikan
+bila fire mau naik lagi = rule pack fire dengan temuan fisika inti (§9.3).
+Evidence: gate round 0 GAGAL (1 FAILED: claims.json belum ada) -> repair ->
+round 1: 27/29 -> round 2: 29 klaim, 29 VERIFIED, 0 UNVERIFIED, 0 FAILED.
+Isi klaim masih didominasi kutipan parameter (tebal spesimen 305 mm,
+kriteria ASTM E119 181/139 °C) — bukti vakum seperti run sebelumnya.
+KESIMPULAN: hipotesis kuota TERBUKTI — dengan model kuat tersedia, fire
+kembali ke ~0,3 bahkan melampauinya (0,4567 > 0,298). Regresi recheck #1/#2
+BUKAN regresi harness, melainkan efek kuota (100% lite). CATATAN KEJUJURAN:
+varians antar-run besar (frame: dua run referensi identik memberi 0,1003
+vs 0,0385) + judge lite satu call — 0,4567 adalah satu sampel, bukan skor
+stabil; fire "sehat" yang bisa diklaim ≈ 0,30–0,46, bukan satu angka. Skor
+fire terbaik saat ini 0,4567.
+Mean simulasi saat ini: frame 0,1611 + mv 0,0000 + fire 0,4567 -> mean
+~0,206 (di atas bar frontier 0,138) — tapi mean ini menipu: mv masih 0 dan
+fire satu sampel.
+Artefak: `run_summary-fire-recheck3.json`, `run-fire-recheck3.log`,
+`grade-fire-recheck3.json`, `grade-fire-recheck3.log`,
+`fire-recheck3-workdir/` di `devrun/runs/fire-test-validation-memo/`.
+
+### 9.5 MV model kuat saja (strong-only) — skor 0,0055, SAMA dengan ronde 2; model bukan (satu-satunya) bottleneck (9 Des ~15:30 WIB)
+Variabel: rantai model saja. Pack v2 (62 KB, sama seperti mv-slim), tanpa
+hint, tanpa perubahan kode entry. Dukungan env baru di devrun.py (bukan
+kode entry): `DEVRUN_MODELS` — rantai model override yang melewati filter
+cap harian agar run gagal keras di 429, bukan diam-diam jatuh ke lite.
+Run: 9 Des 15:30–15:33 WIB, 12 model call, wall 203,9 dtk, status done,
+tanpa stall, tanpa 429. MIX: gemini-3-flash-preview 7x, gemini-3.5-flash
+5x — 100% kuat, 0 lite. Bandingkan mv-slim/mv-pack: 100% lite (17 dan 24
+call).
+SKOR SIMULASI: **0,0055** (combined; mean_p 0,1641; C03 0,0041 / C07
+0,0069; G=0). Praktis IDENTIK dengan ronde 2 (0,0055, mean_p 0,1641,
+C03/C07 sama persis) — naik dari mv-slim 0,0000. Target ~0,10 TIDAK
+tercapai.
+Perilaku: model mengisi LEBIH BANYAK baris dari lite (Segments 8 vs 2,
+Structures 8 vs 2, Takeoff 35 vs 3, LaborRates 10 vs 2, Register 41 baris)
+TAPI nilainya tetap placeholder — Alternatives: labor_mh 100, labor_usd
+8000, equipment 2000, material 15000 IDENTIK di semua 34 baris, kolom
+rollup (direct_cost s.d. cost_per_lf) semuanya KOSONG; Takeoff: quantity
+100, labor 4/320/100/500 identik; Register: 41 baris berisi teks literal
+"Requirement"/"Value" — recall 0,0 (bandingkan slim: 0,282); Items:
+total_project_cost kosong. Keluarga keras lolos hanya H03, H06, H10 (1,0)
++ H04 0,5; semua soft S01–S17 = 0,0; findings 0/7. Evidence: hanya 2
+klaim (repair round setelah gate round 0 gagal "no claims"), 2 VERIFIED.
+Model BERHENTI CEPAT: 12 call / 204 dtk dari budget 1500 dtk — tulis
+generator, zip, selesai; pengingat turn-budget (1/3, 2/3 dari 40 turn) tak
+pernah terpicu; guard wrap-up tak menemukan blocker karena zip dibangun
+ulang setelah tulis terakhir. Loop membiarkan deliverable tipis lolos.
+KESIMPULAN: model kuat saja TIDAK memperbaiki mv seperti ia memperbaiki
+fire. Hipotesis "bottleneck = lite" DITOLAK sebagai penjelasan tunggal:
+model kuat pun mengisi template dengan satu desain generik dan berhenti
+sebelum menghitung per-item. Variabel berikutnya: staged build /
+verifikasi per sheet — audit deterministik tiap sheet (baris kosong,
+kolom konstan, kolom rollup tak terisi) + repair loop yang memaksa model
+kembali ke sheet yang deficient sebelum zip diterima (siklus 6).
+Perubahan kode entry pada siklus ini: TIDAK ADA (hanya devrun.py) — tidak
+ada commit/revert untuk entry.
+Artefak: `run_summary-mv-strong.json`, `run-mv-strong.log`,
+`grade-mv-strong.json`, `grade-mv-strong.log`, `mv-strong-workdir/` di
+`devrun/runs/mv-conveyance-study/`.
+
+### 9.6 MV staged verification (audit per sheet + repair loop) — skor 0,0214, NAIK ~4x; COMMIT (9 Des ~15:44 WIB)
+Variabel: `HARNESS_STAGED=1` saja. Rantai model sama seperti siklus 5
+(strong-only: preview + 3.5-flash), pack v2 sama, tanpa hint. Perubahan
+kode entry (commit ini): `harness.py` — audit deterministik per sheet
+(`_workbook_audit`: baris data, kolom yang seluruhnya kosong, kolom
+konstan/placeholder) + repair stage maks 2x10 turn sebelum evidence gate
+(`_workbook_gaps` murni, unit-testable); default MATI (env-gated), no-op
+bila tidak ada workbook (fire/frame tak terpengaruh). Tes baru
+`tests/test_staged.py` (9 tes: gaps murni + skrip audit pada workbook
+fixture).
+Run: 9 Des 15:44–16:03 WIB, 20 model call berhasil (+1 call gagal
+deadline), wall 1.141,7 dtk, status done, tanpa stall, tanpa 429. MIX:
+preview 13x, 3.5-flash 8x — 100% kuat, 0 lite.
+AUDIT: round 0 = 90 gaps -> repair stage 1 -> round 1 = 60 gaps ->
+repair stage 2 -> final audit manual = 60 gaps (tetap). Stage 1 yang
+bekerja; stage 2 NOL net — model menghapus placeholder (kolom rollup
+Alternatives yang tadinya konstan kini KOSONG) tanpa menghitung
+penggantinya, dan mengisi Segments/Structures/Pulls 7 baris dengan nilai
+identik antar-baris.
+SKOR SIMULASI: **0,0214** (combined; mean_p 0,3274; C03 0,0207 / C07
+0,0222; G=0) — naik ~4x dari mv-strong 0,0055 (mean_p 0,1641). Keluarga
+keras lolos 1,0: H03, H05 (BARU — 0,0 di strong), H06, H10, H11; H04
+turun 0,5 -> 0,0. Soft: S12, S14, S15, S16 kini 1,0 (findings 5/7, dari
+0/7). Register recall tetap 0,0 (40 baris; kolom document/clause/
+requirement/value/applies_to kosong); semua soft S01–S10 tetap 0,0.
+Target ~0,10 BELUM tercapai; G tetap 0.
+HARGA: repair stage memakan budget sehingga evidence gate kehabisan
+waktu — gate round 0 GAGAL (no claims), repair round kena TaskCancelled
+("deadline reached while waiting to retry"), run berakhir 1 FAILED, 0
+klaim. Staged verification menukar waktu evidence-gate dengan perbaikan
+workbook; batas waktu stage perlu dipagari siklus berikut (mis. stage
+berhenti di 50% budget agar gate kebagian jendela repair).
+KEPUTUSAN: COMMIT — skor naik 4x dengan satu variabel, perbaikan
+dijelaskan mekanismenya (gaps 90->60, findings 0/7->5/7, H05 lolos),
+bukan sekadar delta angka. Kode env-gated + tes 50/50 + preflight build
+LULUS. Yang belum selesai: stage 2 saturasi (60 gaps mentok — model tak
+mampu menghitung nilai yang hilang dalam 10 turn), register 0,0, dan
+rollup kosong. Variabel berikut: (i) pagari waktu stage + jendela
+evidence; (ii) staged BUILD penuh (bangun satu sheet per tahap sejak
+awal, bukan memperbaiki workbook placeholder yang sudah jadi); (iii)
+F01 predecessor-verification untuk frame; (iv) evidence-gate klaim
+nilai deliverable.
+Artefak: `run_summary-mv-staged.json`, `run-mv-staged.log`,
+`grade-mv-staged.json`, `grade-mv-staged.log`, `mv-staged-workdir/` di
+`devrun/runs/mv-conveyance-study/`.
+

@@ -76,6 +76,22 @@ RULEPACKS_ENABLED = os.environ.get("RULEPACKS", "1") != "0"
 # 80%-budget wrap-up warning (hermes-opus pattern, Fase 3 PPC-lite
 # invariant candidate). Off by default; HARNESS_WRAP80=1 enables it.
 WRAP80_ENABLED = os.environ.get("HARNESS_WRAP80", "0") == "1"
+# Staged verification (Fase 3 siklus 6, 9 Des 2026): after the main loop,
+# a deterministic per-sheet audit of a workbook deliverable (empty
+# columns, constant placeholder columns, empty sheets) sends the model
+# back for repair stages instead of accepting a thin zip. The mv-strong
+# run proved the need: the model filled every sheet yet left rollup
+# columns empty, labor columns identical across 34 rows, and the
+# Register full of literal "Requirement"/"Value" text -- and stopped
+# after 12 calls. A row-count check alone would have passed that
+# workbook, so the audit checks values, not just shape. Off by default;
+# HARNESS_STAGED=1 enables it. No-op when no workbook deliverable
+# exists (fire/frame are unaffected).
+STAGED_ENABLED = os.environ.get("HARNESS_STAGED", "0") == "1"
+MAX_STAGED_ROUNDS = 2
+# A column counts as "constant" (placeholder) only with this many
+# non-empty data values: fewer rows than this cannot prove anything.
+STAGED_CONSTANT_MIN_ROWS = 5
 # after every tool call the harness appends one compact line to a
 # persistent NOTES message (and to _harness/NOTES.md on disk). The notes
 # survive context trimming because they are rewritten in full every turn
@@ -497,6 +513,95 @@ async def _check_wrap_up(session: Session, writes: dict[str, float],
     return _wrap_up_blockers(writes, last_bash_time, deliverables)
 
 
+# Deterministic per-sheet audit of a workbook deliverable (staged
+# verification, siklus 6). Runs inside the task container: finds
+# output/*.xlsx, else the first .xlsx inside output/submission.zip (or a
+# top-level submission.zip), and reports per sheet the data-row count,
+# columns that are entirely empty among data rows, and columns whose
+# non-empty values are all identical (placeholder fill). Values, not
+# just shape: the mv-strong workbook had 41 Register rows of literal
+# "Requirement"/"Value" and 34 Alternatives rows sharing one labor
+# figure, which a row count would have passed.
+_WORKBOOK_AUDIT_SCRIPT = (
+    "import glob, io, json, os, zipfile\n"
+    "out = {}\n"
+    "path = None\n"
+    "for cand in sorted(glob.glob('output/*.xlsx')):\n"
+    "    path = cand; break\n"
+    "if path is None:\n"
+    "    for zpath in ('output/submission.zip', 'submission.zip'):\n"
+    "        if os.path.exists(zpath):\n"
+    "            z = zipfile.ZipFile(zpath)\n"
+    "            names = [n for n in z.namelist() if n.endswith('.xlsx')]\n"
+    "            if names:\n"
+    "                data = z.read(names[0])\n"
+    "                path = '_harness/_audit_tmp.xlsx'\n"
+    "                open(path, 'wb').write(data)\n"
+    "            break\n"
+    "if path is not None:\n"
+    "    import openpyxl\n"
+    "    wb = openpyxl.load_workbook(path, data_only=True)\n"
+    "    for ws in wb.worksheets:\n"
+    "        rows = list(ws.iter_rows(values_only=True))\n"
+    "        data = [r for r in rows[1:] if any(v is not None and str(v).strip() != '' for v in r)]\n"
+    "        empty_cols, constant_cols = [], []\n"
+    "        for ci, header in enumerate(rows[0] if rows else []):\n"
+    "            vals = [r[ci] for r in data if ci < len(r) and r[ci] is not None and str(r[ci]).strip() != '']\n"
+    "            if not vals:\n"
+    "                empty_cols.append(str(header))\n"
+    "            elif len(vals) >= " + str(STAGED_CONSTANT_MIN_ROWS) + " and len({str(v) for v in vals}) == 1:\n"
+    "                constant_cols.append(str(header))\n"
+    "        out[ws.title] = {'rows': len(data), 'empty_cols': empty_cols, 'constant_cols': constant_cols}\n"
+    "print(json.dumps({'workbook': path, 'sheets': out}))\n"
+)
+
+
+async def _workbook_audit(session: Session) -> dict | None:
+    """Per-sheet audit of the workbook deliverable, or None.
+
+    None means no workbook deliverable exists (yet) or the audit itself
+    failed -- staged verification then skips silently, exactly like the
+    wrap-up guard skips when no deliverable exists.
+    """
+    payload = base64.b64encode(
+        _WORKBOOK_AUDIT_SCRIPT.encode("utf-8")).decode("ascii")
+    cmd = ("python3 -c "
+           f"\"import base64; exec(base64.b64decode({payload!r}))\"")
+    try:
+        result = await session.exec(cmd, timeout_sec=120)
+        parsed = json.loads(result.get("output", "").strip().splitlines()[-1])
+        if not parsed.get("workbook"):
+            return None
+        return parsed
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _workbook_gaps(audit: dict | None) -> list[str]:
+    """Gap strings from a workbook audit. Pure function, unit-tested.
+
+    A sheet with no data rows, a column entirely empty among data rows,
+    or a column with >= STAGED_CONSTANT_MIN_ROWS identical values is a
+    gap: the model left a placeholder instead of computing per-item
+    values. An empty audit (None or no sheets) is no gaps -- staged
+    verification skips, it does not fail a run that has no workbook.
+    """
+    gaps: list[str] = []
+    if not audit:
+        return gaps
+    for sheet, info in (audit.get("sheets") or {}).items():
+        if info.get("rows", 0) == 0:
+            gaps.append(f"sheet {sheet}: no data rows (header only)")
+        for col in info.get("empty_cols") or []:
+            gaps.append(f"sheet {sheet}: column {col} is entirely empty")
+        for col in info.get("constant_cols") or []:
+            gaps.append(
+                f"sheet {sheet}: column {col} has the same value in every "
+                "row -- placeholder fill, recompute per item"
+            )
+    return gaps
+
+
 async def _repair_round(session: Session, client: ModelClient,
                         messages: list[dict], ledger: EvidenceLedger,
                         servers: dict, deadline: float,
@@ -869,6 +974,49 @@ async def solve(session: Session, client: ModelClient | None = None) -> str:
         )
     except TaskCancelled:
         pass
+
+    # Staged verification (siklus 6, HARNESS_STAGED=1 only): audit the
+    # workbook deliverable per sheet and send the model back for repair
+    # stages while gaps remain. A repair stage is a short agent loop
+    # (max 10 turns) with the exact gaps listed; the audit re-runs after
+    # each stage. At most MAX_STAGED_ROUNDS stages, and never past the
+    # wrap-up point -- the evidence gate below still runs afterwards.
+    if STAGED_ENABLED:
+        for stage in range(MAX_STAGED_ROUNDS):
+            if time.monotonic() > wrap_up_at:
+                break
+            audit = await _workbook_audit(session)
+            gaps = _workbook_gaps(audit)
+            await session.log(
+                f"staged verification round {stage}: "
+                f"{len(gaps)} gaps"
+                + (f" in {audit['workbook']}" if audit else " (no workbook)")
+            )
+            if not gaps:
+                break
+            detail = "\n".join(f"- {g}" for g in gaps)
+            messages.append(
+                {
+                    "role": "user",
+                    "content": (
+                        "The deterministic per-sheet audit found these "
+                        "gaps in the deliverable workbook. Each one is a "
+                        "placeholder, not a computed value. Fix them with "
+                        "real tool calls: recompute each value from the "
+                        "source documents, rebuild the deliverable, and "
+                        "do not leave any column empty, identical across "
+                        "rows, or filled with literal placeholder text.\n"
+                        + detail
+                    ),
+                }
+            )
+            try:
+                messages = await _agent_loop(
+                    session, client, messages, servers, wrap_up_at,
+                    max_turns=10, notes=notes,
+                )
+            except TaskCancelled:
+                break
 
     # Phase 3 -- evidence gate (deterministic), with repair rounds.
     ledger = EvidenceLedger()
