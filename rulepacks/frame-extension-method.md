@@ -24,6 +24,27 @@
 - constraint_register.csv: columns requirement, document, clause, value, unit, items_bound. See register section below.
 - method_note.md: prose, min 200 words. Must contain the F28 + F29 phrases below.
 
+## F01 precedence logic (HARD) — construction_sequence.csv (added Siklus 7, 9 Des 2026)
+- F01 FAILED in BOTH pack runs (domain + composed) with EXACTLY the same 3 errors, and passed in both no-pack runs: Z-B-N POUR started 1 day BEFORE its RBAR finished, on all 3 levels (e.g. L2-Z-B-N.POUR starts 10, RBAR finishes 11). Cause: the generator chained starts as "previous start + 1" instead of "predecessor FINISH". Z-B-N RBAR takes **2 days** (all other RBAR 1 day), so its POUR starts at RBAR start + 2, not + 1.
+- RULE (grader checks the ISSUED predecessors from programme/activity_list.csv, not the predecessors column you write): every activity must satisfy ALL of these — (a) present in the programme (all 294); (b) start_day and finish_day are whole days >= 0; (c) finish_day - start_day = issued duration_days EXACTLY (never compress a duration to meet the deadline); (d) start_day >= finish_day of EVERY issued predecessor; (e) activity_type matches the issued one. ONE violation anywhere fails F01 for the WHOLE task (the grader applies the result to every scored item).
+- PARALLELIZE ONLY ACROSS ZONES, never inside one zone-lift chain: within a zone-lift the 7 activities are serial through their issued predecessors. To meet day 250, start more zone-lifts in parallel; do not overlap a chain.
+- VERIFY BEFORE ZIPPING — run this check (save as check_f01.py, run with python3; it must print "F01 OK" and exit 0; fix every listed row and re-run until it does):
+  `import csv, sys`
+  `issued = {r["activity_id"]: r for r in csv.DictReader(open("programme/activity_list.csv"))}`
+  `plan = {r["activity_id"]: r for r in csv.DictReader(open("output/construction_sequence.csv"))}`
+  `errs = []`
+  `for aid, iss in issued.items():`
+  `    p = plan.get(aid)`
+  `    if p is None: errs.append(f"{aid}: missing"); continue`
+  `    s, f = float(p["start_day"]), float(p["finish_day"])`
+  `    if s < 0 or s != int(s) or f != int(f): errs.append(f"{aid}: non-whole day")`
+  `    if abs((f - s) - float(iss["duration_days"])) > 1e-6: errs.append(f"{aid}: duration")`
+  `    for pred in (iss["predecessors"].split(";") if iss["predecessors"] else []):`
+  `        pp = plan.get(pred)`
+  `        if pp is None: errs.append(f"{aid}: predecessor {pred} missing")`
+  `        elif s < float(pp["finish_day"]) - 1e-9: errs.append(f"{aid} starts {s:g} before {pred} finishes {pp['finish_day']}")`
+  `print("F01 OK" if not errs else "\n".join(errs)); sys.exit(0 if not errs else 1)`
+
 ## F05 stage stability (HARD) — stability_check.csv + temporary_works.json:bracing
 - SAFE RULE: use lateral_system = temporary_bracing for ALL 42 zone-lifts. (adjacent_diaphragm only works when an adjacent zone's slab reached early-strike age BEFORE this zone's SHOR starts; round 2 failed exactly on 2 zone-lifts that chose diaphragm without that.)
 - Demand = max(12 psf x wind_exposed_sf, 0.02 x shoring design load psf x zone area sf). The 2% term wins on all 42 zone-lifts. demand_lb must be within 5% of recomputed. braced_bays >= ceil(demand / 4000) (XB-1 brace = 4000 lb). capacity_lb >= demand. braced_bays integer >= 0.

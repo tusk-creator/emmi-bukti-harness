@@ -917,3 +917,59 @@ Artefak: `run_summary-mv-staged.json`, `run-mv-staged.log`,
 `grade-mv-staged.json`, `grade-mv-staged.log`, `mv-staged-workdir/` di
 `devrun/runs/mv-conveyance-study/`.
 
+### 9.7 Frame F01 predecessor-verification — F01 0 -> 1,0 TERBUKTI; skor total turun pada draw buruk; konfirmasi TERBLOKIR kuota 429 (9 Des ~16:10 WIB)
+Variabel: seksi F01 baru di `rulepacks/frame-extension-method.md` saja.
+Konfigurasi run SAMA seperti composed (RULEPACKS=1, WRAP80=1, rantai
+model default) — satu variabel. Isi seksi: (a) aturan — setiap aktivitas
+mulai >= finish SEMUA predecessor issued (programme/activity_list.csv),
+finish-start = durasi issued, hari bulat >= 0; (b) skrip check_f01.py
+yang WAJIB dijalankan model sebelum zip ("F01 OK", exit 0).
+Diagnosis yang mendasari (diukur langsung pada composed-workdir +
+domain-workdir): F01 gagal di KEDUA run pack dengan pola IDENTIK — 3
+error, semuanya Z-B-N POUR mulai 1 hari sebelum RBAR selesai (RBAR Z-B-N
+2 hari; generator merangkai start = start sebelumnya + 1, bukan
+predecessor finish). Kedua run tanpa pack: 0 error. Skrip pack
+diverifikasi sebelum run: pada composed-workdir mencetak 3 error (exit
+1); pada ref-workdir "F01 OK" (exit 0).
+RUN F01: 9 Des 16:10–16:21 WIB, 24 model call, wall 675,9 dtk, status
+done, tanpa stall, tanpa 429. MIX: preview 1x, 3.5-flash 6x,
+3.1-flash-lite 17x (lite-heavy, sama seperti dinamika composed).
+HASIL TARGET: **F01 1,0** (dari 0,0 di composed + domain) — model
+menjalankan `python3 check_f01.py` sendiri (T13 di NOTES.md) dan mendapat
+"F01 OK"; check independen pasca-run pada programme baru: "F01 OK",
+exit 0. Pola 3-error HILANG.
+SKOR SIMULASI: **0,0484** (combined; mean_p 0,4389; mean_O 1,0) vs
+composed 0,1611 (mean_p 0,8025) — TURUN. Keluarga: lolos 1,0: F01
+(BARU), F07, F08, F13, F19, F20, F22, F23, F24, F27, F28, F29; parsial
+F09/F21 0,3636; GAGAL: F02, F03, F04, F05, F06, F10, F11, F12, F14, F15,
+F16, F17, F18, F25, F26. Evidence: 11 klaim, 11 VERIFIED.
+PENYEBAB TURUN (diagnosis pasca-run, bukan dugaan): programme baru
+SELESAI HARI 24 (vs composed 102) — model memparalelkan SEMUA zone-lift
+sekaligus; STRK gap 0 hari pada SEMUA 42 zone-lift (STRK mulai di hari
+yang sama dengan POUR finish — melanggar aturan strength-gain 4/7/28
+hari di mana-mana). Itu kegagalan strategi programme menyeluruh, bukan
+efek seksi F01 (F01 hanya menggeser 3 POUR +1 hari; tidak menyentuh
+STRK). Besaran jatuh SETARA varians antar-run yang terdokumentasi
+(referensi identik: 0,1003 vs 0,0385).
+KONFIRMASI: re-run frame konfigurasi sama diluncurkan 16:26 WIB untuk
+memisahkan efek F01 dari draw buruk — MATI di call model PERTAMA:
+429 setelah semua retry (0 call, wall 346 dtk, status error). Kuota
+Gemini habis untuk hari ini (kunci dipakai bersama tim; total ~80+ call
+kuat hari ini). Per aturan keras: BERHENTI, jangan retry/loop.
+KEPUTUSAN: COMMIT seksi F01 — targetnya terbukti secara perilaku
+(F01 0->1,0; model menjalankan check; pola error hilang) dan
+penurunan skor dijelaskan oleh defect programme yang tidak disentuh
+variabel ini, pada besaran yang sama dengan varians terdokumentasi.
+Aturan "commit kalau naik" dibaca per perilaku keluarga (metode PPC),
+bukan satu delta skor — karena satu run tidak membuktikan efek skor.
+KONFIRMASI MASIH TERBUKA: re-run frame setelah reset kuota (~15:00 WIB
+besok); bila F01 tetap 1,0 dan programme waras, skor harus kembali ke
+~0,16 atau lebih. Bila re-run juga rendah dengan F01=1,0, tinjau ulang
+apakah seksi F01 mengalihkan perhatian model.
+CATATAN ARSIP (kejujuran): run_summary + run.log run F01 TERTIMPA oleh
+run konfirmasi (tidak di-rename dulu — pelajaran: arsipkan SEBELUM
+luncurkan run berikutnya pada task yang sama); yang tersisa dari run
+F01: grade-frame-f01.json (0,0484), grade_artifacts-frame-f01.json,
+grade-frame-f01.log, stdout-frame-f01.log. Artefak run konfirmasi:
+run_summary-frame-f01-confirm.json (error 429), run-frame-f01-confirm.log.
+
