@@ -973,3 +973,48 @@ F01: grade-frame-f01.json (0,0484), grade_artifacts-frame-f01.json,
 grade-frame-f01.log, stdout-frame-f01.log. Artefak run konfirmasi:
 run_summary-frame-f01-confirm.json (error 429), run-frame-f01-confirm.log.
 
+### 9.8 Frame re-run OpenRouter gratis — GAGAL error 400 provider, tanpa skor (9 Des ~22:06 WIB)
+
+TUJUAN: konfirmasi skor composed 0,1611 (§9.1) tanpa kuota Gemini, pakai
+DEVRUN_PROVIDER=openrouter — model utama gratis nvidia/nemotron-3-ultra-550b-a55b:free
++ 5 fallback :free, biaya $0. Diluncurkan 9 Des ~22:00 WIB (detached, PID 6464).
+HASIL: run SELESAI dengan status error — "Error code: 400 - Provider returned error"
+setelah 403,9 detik, 13 call, in=696.320 token, out=27.193 token. Satu-satunya
+deliverable: DIGEST.md (120.023 chars). TIDAK ADA grade JSON baru (grade.json di
+folder run masih milik run F01 09:25 WIB, 0,0484) — skor frame TIDAK terkonfirmasi.
+MODEL + ROTASI: 4 model gratis terpakai — nemotron-3-ultra-550b, nemotron-3-nano-omni-30b-reasoning,
+meta/muse-ember-1.1, recursive/flint-v1.1. Error 400 terjadi di call ke-14 pada
+recursive/flint-v1.1:free. TIDAK ADA 429 sama sekali; rotasi fallback otomatis
+bekerja. Semua call :free, biaya $0, saldo $50 OpenRouter tidak tersentuh.
+ARTINYA: konfirmasi frame MASIH TERBUKA. Error 400 ini dari sisi provider (bukan
+kuota, bukan habis budget — budget 1500 dtk, baru 404 dtk terpakai), jadi re-run
+lewat jalur gratis yang sama layak dicoba sebelum balik ke Gemini. Artefak:
+runs/frame-extension-method/stdout-openrouter.log, run.log, run_summary.json
+(status error). Preflight build LULUS saat pelaporan (9 Des 22:45 WIB).
+
+### 9.9 Frame re-run OpenRouter gratis #2 — GAGAL error 'content', tanpa skor (10 Des ~06:45 WIB)
+
+TUJUAN: konfirmasi skor composed 0,1611 (§9.1) tanpa kuota Gemini, pakai
+DEVRUN_PROVIDER=openrouter — model utama gratis nvidia/nemotron-3-ultra-550b-a55b:free
++ 3 fallback :free (nano-reasoning, gemma-4-31b, muse-ember); Flint + toolcall DIBUANG
+setelah run 9 Des 22:06 mati 400 di Flint; MAX_PROMPT_TOKENS dipangkas ke 40000.
+Diluncurkan 10 Des ~06:45 WIB (detached, PID 2635).
+HASIL: run SELESAI dengan status error — "error: 'content'" setelah 292,6 detik,
+5 call, in=212.738 token, out=22.069 token. Satu-satunya deliverable: DIGEST.md
+(120.023 chars); evidence=None. TIDAK ADA grade JSON baru (grade.json di folder run
+masih milik run F01 09:25 WIB, 0,0484) — skor frame TIDAK terkonfirmasi, 0,1611
+masih terbuka.
+MODEL + ROTASI: 3 model gratis terpakai — nemotron-3-ultra-550b (3 call),
+nemotron-3-nano-omni-30b-reasoning (1 call), meta/muse-ember-1.1 (1 call);
+gemma-4-31b tidak sempat terpakai. Error terjadi tepat setelah call ke-5
+(write_file build_package.py, model utama) — respons tanpa field 'content'
+yang bisa diparse. TIDAK ADA 429 atau 400 sama sekali; rotasi fallback otomatis
+bekerja. Semua call :free, biaya $0, saldo $50 OpenRouter tidak tersentuh.
+ARTINYA: konfirmasi frame MASIH TERBUKA — ini kegagalan parsing respons kedua
+berturut-turut di jalur gratis (kemarin 400 Flint, hari ini 'content'), bukan
+kuota dan bukan habis budget (budget 1500 dtk, baru 293 dtk terpakai). Antrean
+Fase 3 tetap tertahan di konfirmasi ini; opsi berikut: (a) satu re-run gratis
+lagi dengan penanganan respons tanpa 'content', atau (b) tunggu reset kuota
+Gemini ~15:00 WIB dan re-run di jalur Gemini. Artefak:
+runs/frame-extension-method/stdout-openrouter-rerun.log, run.log, run_summary.json
+(status "error: 'content'"). Preflight build LULUS saat pelaporan (10 Des 07:30 WIB).

@@ -290,6 +290,18 @@ async def _execute_tool(session: Session, servers: dict, call: dict) -> str:
         args = json.loads(call["arguments"])
     except json.JSONDecodeError:
         return json.dumps({"error": "tool arguments are not valid JSON"})
+    # A model that omits a required argument must get an error it can
+    # repair, never a crash that kills the run (frame re-run #2, 10 Des
+    # 2026: write_file without "content" raised KeyError 'content' and
+    # ended the run after 5 calls, 292.6 s, with no score).
+    required = {"bash": ("command",), "read_file": ("path",),
+                "write_file": ("path", "content"), "lookup": ("query",),
+                "mcp_call": ("server", "tool")}
+    missing = [k for k in required.get(name, ()) if k not in args]
+    if missing:
+        return json.dumps({"error": f"{name} missing required argument(s): "
+                           f"{', '.join(missing)}; got keys: "
+                           f"{', '.join(sorted(args.keys())) or '(none)'}"})
     if name == "bash":
         result = await session.exec(
             args["command"], timeout_sec=int(args.get("timeout_sec") or 120)
