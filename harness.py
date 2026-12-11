@@ -697,6 +697,15 @@ async def _agent_loop(session: Session, client: ModelClient,
     writes: dict[str, float] = {}
     last_bash_time: float | None = None
     wrap_up_refusals = 0
+    # Empty-finish + claims guards (frame Gemini run, 11 Des 2026): the
+    # model ended a turn with 0 content and 0 tool calls after writing
+    # a complete deliverable, and the loop accepted it as a finish --
+    # claims.json was never written and the evidence gate failed with
+    # no repair possible. An empty reply is never a finish signal, and
+    # a finish without claims.json leaves every number unverified, so
+    # refuse both stops a bounded number of times.
+    empty_finish_nudges = 0
+    claims_nudges = 0
     # 80%-budget wrap-up warning (hermes-opus pattern): once, when 80%
     # of the loop's time budget is used, tell the model to stop
     # exploring and finalize the deliverable. Only in the main loop,
@@ -836,6 +845,54 @@ async def _agent_loop(session: Session, client: ModelClient,
                                 "script, or rebuild the deliverable), "
                                 "then finish. Do not write the tool call "
                                 "as plain text."
+                            ),
+                        }
+                    )
+                    continue
+            if not (response["content"] or "").strip() \
+                    and empty_finish_nudges < 3:
+                # Empty-finish guard: 0 content + 0 tool calls is a
+                # truncated/empty completion, not a decision to stop.
+                empty_finish_nudges += 1
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": (
+                            "Your last reply was empty -- no text and "
+                            "no tool call -- so the run cannot end "
+                            "here. If the deliverable is complete, "
+                            "first write _harness/claims.json (one "
+                            "claim row per number in the deliverable, "
+                            "each with its source), then finish with a "
+                            "short text summary. Otherwise make your "
+                            "next tool call now. Use a real function "
+                            "call -- do not write the tool call as "
+                            "plain text."
+                        ),
+                    }
+                )
+                continue
+            if wrote_anything and claims_nudges < 2:
+                # Claims guard: finishing without claims.json leaves
+                # every number unverified and burns the repair round
+                # on it. Get the file written inside the main loop,
+                # while context and quota are fresh.
+                try:
+                    await session.read_text(f"{HELPER_DIR}/claims.json")
+                except Exception:  # noqa: BLE001
+                    claims_nudges += 1
+                    messages.append(
+                        {
+                            "role": "user",
+                            "content": (
+                                "Before finishing, write "
+                                "_harness/claims.json: one claim row "
+                                "per number in your deliverable, each "
+                                "with the value, unit, and the source "
+                                "document it was computed from. The "
+                                "evidence gate rejects a run with no "
+                                "claims. Write the file with a real "
+                                "write_file call, then finish."
                             ),
                         }
                     )

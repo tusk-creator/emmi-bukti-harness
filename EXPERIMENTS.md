@@ -1018,3 +1018,69 @@ lagi dengan penanganan respons tanpa 'content', atau (b) tunggu reset kuota
 Gemini ~15:00 WIB dan re-run di jalur Gemini. Artefak:
 runs/frame-extension-method/stdout-openrouter-rerun.log, run.log, run_summary.json
 (status "error: 'content'"). Preflight build LULUS saat pelaporan (10 Des 07:30 WIB).
+
+### 9.10 Frame re-run OpenRouter gratis #3 — SELESAI tanpa crash, tapi skor TIDAK terkonfirmasi (10 Des ~09:24 WIB)
+
+TUJUAN: konfirmasi skor composed 0,1611 (§9.1) tanpa kuota Gemini, pakai
+DEVRUN_PROVIDER=openrouter — model utama gratis nvidia/nemotron-3-ultra-550b-a55b:free
++ 3 fallback :free (nano-reasoning, gemma-4-31b, muse-ember). Perbaikan sebelum run:
+harness.py _execute_tool kini mengembalikan error JSON (bukan crash) kalau model
+menghilangkan argumen wajib — penyebab matinya re-run #2 (write_file tanpa
+"content", KeyError 'content', 5 call, 292,6 dtk). Diluncurkan 10 Des ~08:59 WIB
+(detached, PID 4350).
+HASIL: run SELESAI dengan status "done" — 17 call, semua "ok", 1.506,9 detik
+(budget 1500 dtk, habis di batas waktu), in=874.595 token, out=89.827 token.
+Perbaikan parsing BERHASIL: tidak ada crash 'content' lagi, tapi model tetap
+memanggil write_file tanpa "content" berulang kali (4x, tiap kali dibalas error
+JSON 77 chars) sampai akhirnya build_deliverable.py tertulis (16.776 byte) dan
+dijalankan 09:20:48 WIB — output/ tetap KOSONG, tidak ada deliverable yang
+dihasilkan. Evidence gate: 0 VERIFIED / 0 UNVERIFIED / 1 FAILED ("no claims were
+written" — model tidak pernah menulis _harness/claims.json). TIDAK ADA grade JSON
+baru — skor frame 0,1611 TIDAK terkonfirmasi, masih terbuka.
+MODEL + ROTASI: 3 model gratis terpakai — nemotron-3-ultra-550b (8 call),
+nemotron-3-nano-omni-30b-reasoning (6 call), meta/muse-ember-1.1 (3 call);
+gemma-4-31b tidak terpakai. TIDAK ADA 429 atau 400 sama sekali; rotasi antar
+model terjadi per call (round-robin harness, bukan fallback karena error).
+Semua call :free, biaya $0, saldo $50 OpenRouter tidak tersentuh.
+ARTINYA: jalur gratis kini STABIL (3 re-run: 400 provider, crash parsing,
+sekarang selesai tanpa error) tapi TIDAK PRODUKTIF — model gratis berputar-putar
+di write_file kosong dan kehabisan budget sebelum menghasilkan klaim yang bisa
+dinilai. Konfirmasi frame MASIH TERBUKA. Opsi berikut: (a) tunggu reset kuota
+Gemini ~15:00 WIB dan re-run di jalur Gemini (model yang sama yang menghasilkan
+0,1611), atau (b) satu re-run gratis lagi dengan instruksi lebih keras soal
+claims.json + budget lebih longgar. Antrean Fase 3 tetap tertahan di konfirmasi
+ini; writeup TIDAK bisa dikirim sebelum ada skor terkonfirmasi. Artefak:
+runs/frame-extension-method/stdout-openrouter-rerun3.log, run.log,
+run_summary.json (status "done", evidence 1 FAILED). Preflight build LULUS saat
+pelaporan (10 Des 09:45 WIB).
+
+### 9.11 Frame re-run jalur Gemini — deliverable jadi cepat tapi run mati di evidence gate, skor 0,1244 (11 Des ~15:15 WIB)
+
+TUJUAN: konfirmasi skor composed 0,1611 (§9.1) di jalur Gemini setelah reset
+kuota — DEVRUN_PROVIDER=gemini RULEPACKS=1 HARNESS_WRAP80=1, probe kuota
+sebelum launch PROBE OK status=200. Diluncurkan 11 Des ~15:15 WIB
+(detached, PID 1811).
+HASIL: run BERHENTI tidak normal setelah ~101 detik (15:15:15–15:16:56 WIB),
+9 call, semua "ok", TANPA 429/error di log dan TANPA run_summary.json baru
+(stdout-gemini-11des.log kosong 0 byte; proses PID 1811 sudah tidak ada saat
+dicek 16:00 WIB). Model berhenti sendiri setelah 9 call (n_tool_calls=0,
+content kosong) padahal budget 1500 dtk; evidence gate round 0: 0 VERIFIED /
+0 UNVERIFIED / 1 FAILED ("no claims were written" — _harness/claims.json
+tidak pernah ditulis). Deliverable output/submission.zip SEMPAT jadi
+(9.328 byte, 6 file) dan dinilai grader lokal (grade_frame.py dev):
+combined_score 0,1244, valid 1,0, mean_p 0,7053, mean_O 0,7763 — TURUN dari
+composed 0,1611, NAIK dari run F01 0,0484. F01_precedence_logic TETAP 1,0.
+Keluarga nol: F10, F11, F12, F15, F16, F18, F25, F26; F07 0,4545.
+MODEL: gemini-3-flash-preview (6 call) + gemini-3.5-flash (3 call, rotasi
+harness). Tidak ada model OpenRouter berbayar; saldo $50 tidak tersentuh.
+ARTINYA: jalur Gemini produktif jauh lebih cepat dari jalur gratis OpenRouter
+(deliverable lengkap dalam <1 menit vs 3 re-run tanpa deliverable), tapi run
+ini TIDAK mengkonfirmasi 0,1611 — skor 0,1244 di bawah composed dan run mati
+sebelum evidence gate selesai, jadi ini bukan run penuh yang sebanding.
+Konfirmasi frame MASIH TERBUKA. Dugaan penyebab berhenti: model mengakhiri
+turn tanpa tool call dan harness tidak melanjutkan ke ronde evidence
+berikutnya — perlu dicek di devrun.py sebelum re-run berikutnya; jangan
+retry membabi buta. Artefak: runs/frame-extension-method/run-gemini-11des.log,
+stdout-gemini-11des.log, submission-gemini-11des.zip, grade-gemini-11des.log,
+grade-gemini-11des.json, grade_artifacts-gemini-11des.json. Preflight build
+LULUS saat pelaporan (11 Des 16:00 WIB).

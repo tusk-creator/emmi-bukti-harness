@@ -112,6 +112,14 @@ class StubSession:
         self.cancelled = False
         self.final_message = ""
         self.logs = []
+        # The finish guards (11 Des 2026) refuse a stop without
+        # _harness/claims.json; seed it so these tests isolate the
+        # wrap-up guard. Guard behavior itself is covered in
+        # tests/test_finish_guards.py.
+        os.makedirs(os.path.join(workdir, "_harness"), exist_ok=True)
+        with open(os.path.join(workdir, "_harness", "claims.json"),
+                  "w", encoding="utf-8") as fh:
+            fh.write("[]")
 
     async def log(self, text):
         self.logs.append(text)
