@@ -1084,3 +1084,41 @@ retry membabi buta. Artefak: runs/frame-extension-method/run-gemini-11des.log,
 stdout-gemini-11des.log, submission-gemini-11des.zip, grade-gemini-11des.log,
 grade-gemini-11des.json, grade_artifacts-gemini-11des.json. Preflight build
 LULUS saat pelaporan (11 Des 16:00 WIB).
+
+### 9.12 Frame re-run jalur Gemini FOREGROUND — selesai penuh, skor 0,1573 ≈ composed (12 Des ~15:17 WIB)
+
+TUJUAN: konfirmasi skor composed 0,1611 (§9.1) di jalur Gemini, dijalankan
+FOREGROUND di sesi exec setelah DUA kematian proses detached: 11 Des run
+mati setelah ~101 detik (§9.11), dan 12 Des run cron 15:14 WIB (PID 1735,
+probe kuota 200) mati dari luar dalam ~1 menit (log terakhir 15:15:23 WIB,
+stdout kosong, tanpa run_summary baru; artefak parsial diarsipkan suffix
+-gemini-12des-gagal). Probe kuota sebelum re-run: PROBE OK status=200.
+Konfigurasi sama: DEVRUN_PROVIDER=gemini RULEPACKS=1 HARNESS_WRAP80=1,
+budget 1500 dtk.
+HASIL: run SELESAI PENUH dalam 596,1 detik, 36 call, input 2.241.315 /
+output 38.752 token, status "done", TANPA 429. Evidence gate round 0:
+743 VERIFIED / 0 UNVERIFIED / 294 FAILED → ronde repair → round 1:
+2.465 VERIFIED / 0 UNVERIFIED / 0 FAILED (model menulis gen_claims.py
+sendiri dan memperbaiki klaim sampai bersih). Deliverable
+output/submission.zip 10.276 byte dinilai grader lokal (grade_frame.py dev):
+combined_score 0,1573, valid 1,0, mean_p 0,7931, mean_O 0,7446 — sedikit di
+bawah composed 0,1611 (dalam varians antar-run), NAIK dari run 11 Des
+0,1244. F01_precedence_logic TETAP 1,0. Keluarga nol: F10, F11, F12, F15,
+F25, F26 (23/29 keluarga lulus). Finish guard (reply kosong/claims) TIDAK
+terpicu — model menyelesaikan sendiri; yang bekerja adalah evidence repair
+loop.
+MODEL: gemini-3-flash-preview (23 call) + gemini-3.5-flash (13 call, rotasi
+harness). Tidak ada model OpenRouter berbayar; saldo $50 tidak tersentuh.
+ARTINYA: foreground menyelesaikan masalah kematian detached — dua run
+detached mati ~1 menit, run foreground selesai penuh. Skor 0,1573 vs
+composed 0,1611 menunjukkan kisaran frame jalur ini stabil di ~0,157–0,161;
+konfirmasi composed secara praktis tercapai (bukan reproduksi angka persis,
+varians antar-run memang besar). Evidence gate + repair terbukti memaksa
+claims lengkap (2.465/2.465 VERIFIED) — kegagalan claims di jalur gratis
+dan run 11 Des adalah soal model/run mati, bukan harness. Sisa keluarga nol
+konsisten: F11, F25, F26 (sudah dikenal) + F10, F12, F15. Artefak:
+runs/frame-extension-method/run-gemini-12des.log, stdout-gemini-12des.log,
+run_summary-gemini-12des.json, submission-gemini-12des.zip,
+grade-gemini-12des.log, grade-gemini-12des.json,
+grade_artifacts-gemini-12des.json; parsial gagal: run-gemini-12des-gagal.log,
+stdout-gemini-12des-gagal.log.
